@@ -14,14 +14,14 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
-import android.text.InputType;
-import android.view.ViewGroup;
+import android.content.res.ColorStateList;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -47,19 +47,31 @@ public class MainActivity extends Activity {
     private static final String MIME = "application/x-fictionbook+xml";
 
     private EditText urlEdit;
+    private ImageView authIcon;
+    private TextView authTitle;
     private TextView authStatus;
     private Button authBtn;
     private TextView log;
+    private TextView logCount;
+    private ImageView logChevron;
+    private View progressCard;
+    private ImageView progressIcon;
+    private TextView progressTitle;
+    private TextView progressPercent;
+    private TextView progressCaption;
     private ProgressBar progress;
     private Button downloadBtn;
-    private Button libraryBtn;
+    private TextView libraryBtn;
+    private TextView librarySubtitle;
     private Button updateAllBtn;
     private Button openBtn;
     private CheckBox imagesBox;
     private CheckBox fullBox;
+    private int logLines;
 
     private volatile Downloader current;
     private volatile boolean cancelAll;
+    private volatile int failedBooks;
     private String lastFile;
 
     @Override
@@ -91,21 +103,32 @@ public class MainActivity extends Activity {
     // ================= интерфейс =================
 
     private void buildUi() {
-        int pad = dp(16);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
-        // Фокус на контейнере, а не на поле ссылки: иначе экран при открытии прокручивается вниз
-        root.setFocusableInTouchMode(true);
-        scroll.addView(root);
+        setContentView(R.layout.activity_main);
+        setActionBar(findViewById(R.id.toolbar));
 
-        LinearLayout authRow = row();
-        authRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        authStatus = new TextView(this);
-        authStatus.setTextSize(15);
-        authRow.addView(authStatus, weight());
-        authBtn = button("Войти", v -> {
+        authIcon = findViewById(R.id.authIcon);
+        authTitle = findViewById(R.id.authTitle);
+        authStatus = findViewById(R.id.authStatus);
+        authBtn = findViewById(R.id.authBtn);
+        urlEdit = findViewById(R.id.urlEdit);
+        downloadBtn = findViewById(R.id.downloadBtn);
+        imagesBox = findViewById(R.id.imagesBox);
+        fullBox = findViewById(R.id.fullBox);
+        progressCard = findViewById(R.id.progressCard);
+        progressIcon = findViewById(R.id.progressIcon);
+        progressTitle = findViewById(R.id.progressTitle);
+        progressPercent = findViewById(R.id.progressPercent);
+        progressCaption = findViewById(R.id.progressCaption);
+        progress = findViewById(R.id.progress);
+        openBtn = findViewById(R.id.openBtn);
+        libraryBtn = findViewById(R.id.libraryBtn);
+        librarySubtitle = findViewById(R.id.librarySubtitle);
+        updateAllBtn = findViewById(R.id.updateAllBtn);
+        log = findViewById(R.id.log);
+        logCount = findViewById(R.id.logCount);
+        logChevron = findViewById(R.id.logChevron);
+
+        authBtn.setOnClickListener(v -> {
             if (Prefs.cookie(this).isEmpty()) {
                 startActivityForResult(new Intent(this, LoginActivity.class), REQ_LOGIN);
             } else {
@@ -119,80 +142,104 @@ public class MainActivity extends Activity {
                         .show();
             }
         });
-        authRow.addView(authBtn);
-        root.addView(authRow);
 
-        TextView label = new TextView(this);
-        label.setText("\nСсылка на книгу (author.today/work/…):");
-        root.addView(label);
-
-        urlEdit = new EditText(this);
-        urlEdit.setHint("https://author.today/work/123456");
-        urlEdit.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
-        urlEdit.setSingleLine(true);
-        root.addView(urlEdit);
-
-        LinearLayout r2 = row();
-        r2.addView(button("Из буфера", v -> {
+        findViewById(R.id.pasteBtn).setOnClickListener(v -> {
             ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             ClipData clip = cb.getPrimaryClip();
             if (clip != null && clip.getItemCount() > 0) {
                 CharSequence t = clip.getItemAt(0).coerceToText(this);
                 urlEdit.setText(Downloader.extractUrl(String.valueOf(t)));
             }
-        }), weight());
-        downloadBtn = button("Скачать FB2", v -> onDownloadClick());
-        r2.addView(downloadBtn, weight());
-        root.addView(r2);
+        });
+        downloadBtn.setOnClickListener(v -> onDownloadClick());
+        urlEdit.setOnEditorActionListener((v, actionId, e) -> {
+            if (actionId != EditorInfo.IME_ACTION_GO) return false;
+            if (current == null) onDownloadClick();
+            return true;
+        });
 
-        imagesBox = new CheckBox(this);
-        imagesBox.setText("Обложка и иллюстрации");
-        imagesBox.setChecked(true);
-        root.addView(imagesBox);
+        findViewById(R.id.libraryCard).setOnClickListener(v -> showLibrary());
+        updateAllBtn.setOnClickListener(v -> updateAll());
+        openBtn.setOnClickListener(v -> openFile(lastFile));
+        findViewById(R.id.logHeader).setOnClickListener(v -> toggleLog());
 
-        fullBox = new CheckBox(this);
-        fullBox.setText("Перекачать все главы заново (если автор правил старые)");
-        root.addView(fullBox);
-
-        LinearLayout r3 = row();
-        libraryBtn = button("Мои книги", v -> showLibrary());
-        updateAllBtn = button("Обновить все", v -> updateAll());
-        r3.addView(libraryBtn, weight());
-        r3.addView(updateAllBtn, weight());
-        root.addView(r3);
-
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        root.addView(progress);
-
-        openBtn = button("Открыть файл", v -> openFile(lastFile));
-        openBtn.setEnabled(false);
-        root.addView(openBtn);
-
-        log = new TextView(this);
-        log.setTextIsSelectable(true);
-        log.setPadding(0, dp(8), 0, 0);
-        root.addView(log);
-
-        setContentView(scroll);
-        root.requestFocus();
+        findViewById(R.id.content).requestFocus();
     }
 
     private void refreshAuth() {
         String c = Prefs.cookie(this);
         if (c.isEmpty()) {
-            authStatus.setText("Не авторизован: доступны только бесплатные главы");
+            authTitle.setText("Гость");
+            authStatus.setText("Доступны только бесплатные главы");
             authBtn.setText("Войти");
+            authBtn.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_login, 0, 0, 0);
+            tintIcon(authIcon, R.color.surface_variant, R.color.text_secondary);
         } else {
-            authStatus.setText(LoginActivity.looksLoggedIn(c) ? "Авторизован ✓" : "Вход сохранён");
+            authTitle.setText(LoginActivity.looksLoggedIn(c) ? "Вы вошли" : "Вход сохранён");
+            authStatus.setText("Скачаются и купленные главы");
             authBtn.setText("Выйти");
+            authBtn.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_logout, 0, 0, 0);
+            tintIcon(authIcon, R.color.accent_container, R.color.on_accent_container);
         }
     }
 
     private void refreshLibraryButton() {
-        int n = BookStore.all(this).size();
-        libraryBtn.setText(n > 0 ? "Мои книги (" + n + ")" : "Мои книги");
+        List<BookStore> all = BookStore.all(this);
+        int n = all.size();
+        long size = 0;
+        for (BookStore b : all) size += b.size();
+        libraryBtn.setText("Мои книги");
+        librarySubtitle.setText(n > 0
+                ? n + " " + plural(n, "книга", "книги", "книг") + (size > 0 ? " · " + LibraryActivity.formatSize(size) : "")
+                : "Пока пусто");
         updateAllBtn.setEnabled(n > 0 && current == null);
+    }
+
+    private void toggleLog() {
+        boolean show = log.getVisibility() != View.VISIBLE;
+        log.setVisibility(show ? View.VISIBLE : View.GONE);
+        logChevron.animate().rotation(show ? 180f : 0f).setDuration(150).start();
+    }
+
+    // ---------- карточка прогресса ----------
+
+    private void showProgressStart(int books) {
+        progressCard.setVisibility(View.VISIBLE);
+        progressIcon.setImageResource(R.drawable.ic_download);
+        progressIcon.setImageTintList(color(R.color.brand_amber));
+        progressTitle.setText(books > 1 ? "Обновляю книги…" : "Загрузка…");
+        progressPercent.setVisibility(View.VISIBLE);
+        progressPercent.setText("0%");
+        progressCaption.setText("Подготовка…");
+        progress.setProgress(0);
+        openBtn.setVisibility(View.GONE);
+        openBtn.setEnabled(false);
+        downloadBtn.setText("Отмена");
+        downloadBtn.setBackgroundResource(R.drawable.btn_tonal);
+        downloadBtn.setTextColor(color(R.color.btn_tonal_text));
+    }
+
+    private void showProgressEnd(int books, int updated) {
+        downloadBtn.setText("Скачать FB2");
+        downloadBtn.setBackgroundResource(R.drawable.btn_filled);
+        downloadBtn.setTextColor(color(R.color.btn_filled_text));
+        if (cancelAll) {
+            progressIcon.setImageResource(R.drawable.ic_close);
+            progressIcon.setImageTintList(color(R.color.text_secondary));
+            progressTitle.setText("Загрузка отменена");
+            progressPercent.setVisibility(View.GONE);
+        } else if (failedBooks >= books) {
+            progressIcon.setImageResource(R.drawable.ic_error);
+            progressIcon.setImageTintList(color(R.color.error));
+            progressTitle.setText("Не удалось скачать");
+            progressPercent.setVisibility(View.GONE);
+        } else {
+            progressIcon.setImageResource(R.drawable.ic_check_circle);
+            progressIcon.setImageTintList(color(R.color.status_done));
+            progressTitle.setText(books > 1 ? "Обновлено книг: " + updated + " из " + books : "Готово");
+            progress.setProgress(100);
+            progressPercent.setText("100%");
+        }
     }
 
     private void pasteCookieDialog() {
@@ -213,6 +260,7 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onCreateOptionsMenu(android.view.Menu menu) {
+        // Пункты попадают в меню ⋮ на панели (Toolbar стоит вместо ActionBar)
         menu.add(0, 1, 0, "Войти заново");
         menu.add(0, 2, 0, "Ввести куки вручную");
         return true;
@@ -292,23 +340,33 @@ public class MainActivity extends Activity {
         final String cookie = Prefs.cookie(this);
         final String ua = Prefs.userAgent(this);
         cancelAll = false;
+        failedBooks = 0;
         current = new Downloader(cookie, ua); // занимаем «слот», чтобы не запустить вторую загрузку
-        downloadBtn.setText("Отмена");
         updateAllBtn.setEnabled(false);
-        openBtn.setEnabled(false);
         log.setText("");
-        progress.setProgress(0);
+        logLines = 0;
+        logCount.setText("");
+        showProgressStart(ids.size());
 
         new Thread(() -> {
             int updated = 0;
             try {
                 for (int i = 0; i < ids.size() && !cancelAll; i++) {
-                    if (ids.size() > 1) ui("\n=== Книга " + (i + 1) + " из " + ids.size() + " ===");
+                    if (ids.size() > 1) {
+                        final String head = "Книга " + (i + 1) + " из " + ids.size();
+                        runOnUiThread(() -> {
+                            progressTitle.setText(head);
+                            progress.setProgress(0);
+                            progressPercent.setText("0%");
+                        });
+                        ui("\n=== " + head + " ===");
+                    }
                     Downloader dl = new Downloader(cookie, ua);
                     current = dl;
                     try {
                         if (downloadOne(dl, ids.get(i), full, withImages)) updated++;
                     } catch (Throwable e) {
+                        failedBooks++;
                         String msg = e instanceof OutOfMemoryError
                                 ? "не хватило памяти. Попробуйте снять галочку «Обложка и иллюстрации»."
                                 : e.getMessage();
@@ -317,9 +375,10 @@ public class MainActivity extends Activity {
                 }
                 if (ids.size() > 1) ui("\nОбновлено книг: " + updated + " из " + ids.size());
             } finally {
+                final int done = updated;
                 runOnUiThread(() -> {
                     current = null;
-                    downloadBtn.setText("Скачать FB2");
+                    showProgressEnd(ids.size(), done);
                     refreshLibraryButton();
                 });
             }
@@ -332,7 +391,11 @@ public class MainActivity extends Activity {
         boolean firstTime = store.fileName().isEmpty();
 
         Downloader.Book book = dl.download(workId, store, full, (done, total, msg) -> runOnUiThread(() -> {
-            if (total > 0) progress.setProgress(done * 100 / total);
+            if (total > 0) {
+                int pct = done * 100 / total;
+                progress.setProgress(pct);
+                progressPercent.setText(pct + "%");
+            }
             appendLog(msg);
         }));
         if (!book.status.isEmpty()) ui("Статус: " + book.status);
@@ -346,7 +409,7 @@ public class MainActivity extends Activity {
             store.saveInfo(book, store.fileName(), store.fileLocation(), store.size()); // статус/обложка могли смениться
             ui("«" + book.title + "»: новых глав нет, файл не менялся.");
             lastFile = store.fileLocation();
-            runOnUiThread(() -> openBtn.setEnabled(true));
+            runOnUiThread(this::showOpenButton);
             return false;
         }
         if (book.chapters.size() == missing) throw new Exception("Ни одной доступной главы — файл не создан.");
@@ -393,7 +456,7 @@ public class MainActivity extends Activity {
         }
         if (firstTime) ui("Готово: Загрузки/AuthorToday/" + name);
         else ui("Обновлено (+" + book.newChapters + " гл.): Загрузки/AuthorToday/" + name);
-        runOnUiThread(() -> openBtn.setEnabled(true));
+        runOnUiThread(this::showOpenButton);
         return true;
     }
 
@@ -525,24 +588,35 @@ public class MainActivity extends Activity {
 
     private void appendLog(String msg) {
         log.append(msg + "\n");
+        String line = msg.trim();
+        if (!line.isEmpty()) {
+            progressCaption.setText(line.replace("=== ", "").replace(" ===", ""));
+            logLines++;
+            logCount.setText(logLines + " " + plural(logLines, "запись", "записи", "записей"));
+        }
     }
 
-    private LinearLayout row() {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        return r;
+    private void showOpenButton() {
+        openBtn.setVisibility(View.VISIBLE);
+        openBtn.setEnabled(true);
     }
 
-    private LinearLayout.LayoutParams weight() {
-        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    private void tintIcon(ImageView v, int bg, int fg) {
+        v.setBackgroundTintList(color(bg));
+        v.setImageTintList(color(fg));
     }
 
-    private Button button(String text, android.view.View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setOnClickListener(l);
-        return b;
+    private ColorStateList color(int res) {
+        return getResources().getColorStateList(res, getTheme());
+    }
+
+    /** 1 книга, 2 книги, 5 книг. */
+    static String plural(long n, String one, String few, String many) {
+        long m100 = n % 100, m10 = n % 10;
+        if (m100 >= 11 && m100 <= 14) return many;
+        if (m10 == 1) return one;
+        if (m10 >= 2 && m10 <= 4) return few;
+        return many;
     }
 
     private int dp(int v) {

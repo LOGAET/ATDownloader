@@ -1,4 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Фон иконки — не менять: от него зависит лаунчер -->
     <color name="ic_launcher_bg">#1E3A5F</color>
+
+    <!-- Бренд: тёмно-синий и янтарный, как у иконки -->
+    <color name="brand_navy">#1E3A5F</color>
+    <color name="brand_navy_dark">#152A45</color>
+    <color name="brand_amber">#F5A623</color>
+    <color name="on_amber">#2B1C00</color>
+
+    <!-- Светлая тема -->
+    <color name="bar">#1E3A5F</color>
+    <color name="bar_dark">#152A45</color>
+    <color name="on_bar">#FFFFFF</color>
+    <color name="on_bar_muted">#B9C8DB</color>
+    <color name="bg">#F3F5F8</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_variant">#EAEFF5</color>
+    <color name="outline">#DCE2EA</color>
+    <color name="outline_strong">#B7C2D0</color>
+    <color name="text_primary">#17212D</color>
+    <color name="text_secondary">#566273</color>
+    <color name="text_tertiary">#8A95A3</color>
+    <color name="accent">#1E3A5F</color>
+    <color name="accent_container">#E1EAF4</color>
+    <color name="on_accent_container">#1E3A5F</color>
+    <color name="amber_container">#FDEFD6</color>
+    <color name="on_amber_container">#7A4E00</color>
+    <color name="log_bg">#F1F4F8</color>
+    <color name="ripple">#1F1E3A5F</color>
+
+    <!-- Плашки статуса книги -->
+    <color name="status_done">#1F7A4D</color>
+    <color name="status_done_bg">#DFF2E7</color>
+    <color name="status_progress">#2B62A8</color>
+    <color name="status_progress_bg">#E2ECF8</color>
+    <color name="status_frozen">#5E6B7B</color>
+    <color name="status_frozen_bg">#E7EBF0</color>
+    <color name="error">#B3261E</color>
 </resources>

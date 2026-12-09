@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg">
+
+    <Toolbar
+        android:id="@+id/toolbar"
+        style="@style/Widget.Atdl.Toolbar"
+        android:title="AT Загрузчик"
+        android:subtitle="Книги с author.today в FB2" />
+
+    <ScrollView
+        android:id="@+id/scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <!-- Фокус на контейнере, а не на поле ссылки: иначе экран при открытии прокручивается вниз -->
+        <LinearLayout
+            android:id="@+id/content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:focusableInTouchMode="true"
+            android:paddingStart="@dimen/gutter"
+            android:paddingEnd="@dimen/gutter"
+            android:paddingTop="@dimen/gutter"
+            android:paddingBottom="24dp">
+
+            <!-- ===== Аккаунт: компактная карточка ===== -->
+            <LinearLayout
+                style="@style/Widget.Atdl.Card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp"
+                android:paddingEnd="10dp">
+
+                <ImageView
+                    android:id="@+id/authIcon"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:padding="9dp"
+                    android:background="@drawable/bg_circle"
+                    android:backgroundTint="@color/surface_variant"
+                    android:src="@drawable/ic_person"
+                    android:tint="@color/text_secondary"
+                    android:importantForAccessibility="no" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/authTitle"
+                        style="@style/Text.Atdl.Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Гость" />
+
+                    <TextView
+                        android:id="@+id/authStatus"
+                        style="@style/Text.Atdl.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Доступны только бесплатные главы" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/authBtn"
+                    style="@style/Widget.Atdl.Button.Small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="Войти" />
+            </LinearLayout>
+
+            <!-- ===== Главное действие: ссылка и скачивание ===== -->
+            <LinearLayout
+                style="@style/Widget.Atdl.Card"
+                android:orientation="vertical"
+                android:paddingTop="20dp">
+
+                <TextView
+                    style="@style/Text.Atdl.Headline"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Скачать книгу" />
+
+                <TextView
+                    style="@style/Text.Atdl.Secondary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Вставьте ссылку на книгу с author.today или поделитесь ею из браузера" />
+
+                <EditText
+                    android:id="@+id/urlEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_field"
+                    android:drawableStart="@drawable/ic_link"
+                    android:drawablePadding="10dp"
+                    android:drawableTint="@color/text_tertiary"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:hint="author.today/work/123456"
+                    android:inputType="textUri"
+                    android:imeOptions="actionGo"
+                    android:singleLine="true"
+                    android:textSize="15sp"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_tertiary" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/pasteBtn"
+                        style="@style/Widget.Atdl.Button.Tonal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:drawableStart="@drawable/ic_paste"
+                        android:paddingStart="16dp"
+                        android:text="Из буфера" />
+
+                    <Button
+                        android:id="@+id/downloadBtn"
+                        style="@style/Widget.Atdl.Button.Filled"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
+                        android:text="Скачать FB2" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@color/outline" />
+
+                <CheckBox
+                    android:id="@+id/imagesBox"
+                    style="@style/Widget.Atdl.CheckBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="Обложка и иллюстрации" />
+
+                <CheckBox
+                    android:id="@+id/fullBox"
+                    style="@style/Widget.Atdl.CheckBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Перекачать все главы заново" />
+
+                <TextView
+                    style="@style/Text.Atdl.Caption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="42dp"
+                    android:layout_marginTop="-6dp"
+                    android:text="Если автор правил старые главы" />
+            </LinearLayout>
+
+            <!-- ===== Прогресс текущей загрузки ===== -->
+            <LinearLayout
+                android:id="@+id/progressCard"
+                style="@style/Widget.Atdl.Card"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/progressIcon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:src="@drawable/ic_download"
+                        android:tint="@color/brand_amber"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        android:id="@+id/progressTitle"
+                        style="@style/Text.Atdl.Title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
+                        android:singleLine="true"
+                        android:ellipsize="end"
+                        android:text="Загрузка…" />
+
+                    <TextView
+                        android:id="@+id/progressPercent"
+                        style="@style/Text.Atdl.Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:fontFeatureSettings="tnum"
+                        android:text="0%" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progress"
+                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="12dp"
+                    android:max="100"
+                    android:progressDrawable="@drawable/progress_bar" />
+
+                <TextView
+                    android:id="@+id/progressCaption"
+                    style="@style/Text.Atdl.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:maxLines="2"
+                    android:ellipsize="end" />
+
+                <Button
+                    android:id="@+id/openBtn"
+                    style="@style/Widget.Atdl.Button.Small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:drawableStart="@drawable/ic_open_book"
+                    android:enabled="false"
+                    android:text="Открыть файл" />
+            </LinearLayout>
+
+            <!-- ===== Библиотека ===== -->
+            <LinearLayout
+                android:id="@+id/libraryCard"
+                style="@style/Widget.Atdl.Card"
+                android:background="@drawable/bg_card_clickable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingEnd="12dp">
+
+                <ImageView
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="10dp"
+                    android:background="@drawable/bg_icon_tile"
+                    android:backgroundTint="@color/amber_container"
+                    android:src="@drawable/ic_books"
+                    android:tint="@color/on_amber_container"
+                    android:importantForAccessibility="no" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/libraryBtn"
+                        style="@style/Text.Atdl.Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Мои книги" />
+
+                    <TextView
+                        android:id="@+id/librarySubtitle"
+                        style="@style/Text.Atdl.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Пока пусто" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/updateAllBtn"
+                    style="@style/Widget.Atdl.Button.Small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:drawableStart="@drawable/ic_refresh"
+                    android:text="Обновить все" />
+            </LinearLayout>
+
+            <!-- ===== Журнал: раскрываемая секция ===== -->
+            <LinearLayout
+                style="@style/Widget.Atdl.Card"
+                android:orientation="vertical"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp">
+
+                <LinearLayout
+                    android:id="@+id/logHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_ripple_rounded"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/card_pad"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:src="@drawable/ic_notes"
+                        android:tint="@color/text_secondary"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        style="@style/Text.Atdl.Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:textSize="15sp"
+                        android:text="Журнал" />
+
+                    <TextView
+                        android:id="@+id/logCount"
+                        style="@style/Text.Atdl.Caption"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:singleLine="true" />
+
+                    <ImageView
+                        android:id="@+id/logChevron"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:src="@drawable/ic_expand"
+                        android:tint="@color/text_secondary"
+                        android:importantForAccessibility="no" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/log"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="12dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_log"
+                    android:padding="12dp"
+                    android:fontFamily="monospace"
+                    android:textSize="12sp"
+                    android:lineSpacingMultiplier="1.15"
+                    android:textColor="@color/text_secondary"
+                    android:textIsSelectable="true"
+                    android:hint="Здесь появятся подробности загрузки"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

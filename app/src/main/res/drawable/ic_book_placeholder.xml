@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Заглушка обложки: та же раскрытая книга, что на иконке приложения -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp" android:height="32dp"
+    android:viewportWidth="60" android:viewportHeight="60">
+    <group android:translateX="-24" android:translateY="-22">
+        <path android:fillColor="@color/outline_strong"
+            android:pathData="M29,44 C37,40.5 45,40.5 52.5,45 L52.5,77 C45,73 37,73 29,76.5 Z" />
+        <path android:fillColor="@color/outline_strong"
+            android:pathData="M55.5,45 C63,40.5 71,40.5 79,44 L79,76.5 C71,73 63,73 55.5,77 Z" />
+        <path android:fillColor="@color/brand_amber"
+            android:pathData="M49.5,27 L58.5,27 L58.5,45 L66,45 L54,58 L42,45 L49.5,45 Z" />
+    </group>
+</vector>

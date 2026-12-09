@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bar">#141D28</color>
+    <color name="bar_dark">#0D141C</color>
+    <color name="on_bar">#E8EDF3</color>
+    <color name="on_bar_muted">#8F9CAD</color>
+    <color name="bg">#0D141C</color>
+    <color name="surface">#17212D</color>
+    <color name="surface_variant">#202C3A</color>
+    <color name="outline">#263342</color>
+    <color name="outline_strong">#3A495B</color>
+    <color name="text_primary">#E6EBF1</color>
+    <color name="text_secondary">#A6B1BE</color>
+    <color name="text_tertiary">#748190</color>
+    <color name="accent">#9DBFE8</color>
+    <color name="accent_container">#22364F</color>
+    <color name="on_accent_container">#C9DCF3</color>
+    <color name="amber_container">#3A2C12</color>
+    <color name="on_amber_container">#F8C978</color>
+    <color name="log_bg">#111A24</color>
+    <color name="ripple">#29FFFFFF</color>
+
+    <color name="status_done">#7FD3A4</color>
+    <color name="status_done_bg">#16352A</color>
+    <color name="status_progress">#9CC3F2</color>
+    <color name="status_progress_bg">#1C3048</color>
+    <color name="status_frozen">#AEB9C6</color>
+    <color name="status_frozen_bg">#26313E</color>
+    <color name="error">#F2B8B5</color>
+</resources>

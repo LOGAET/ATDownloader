@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Тёмная тема по системной настройке: меняется только платформенная основа и цвета (values-night/colors.xml) -->
+    <style name="Theme.Atdl.Platform" parent="@android:style/Theme.Material.NoActionBar" />
+    <style name="ThemeOverlay.Atdl.Popup" parent="@android:style/ThemeOverlay.Material.Dark" />
+    <style name="Theme.Atdl.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+    </style>
+</resources>

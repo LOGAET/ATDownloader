@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.view.View;
-import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -12,7 +11,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -33,33 +31,16 @@ public class LoginActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        setContentView(R.layout.activity_login);
+        android.widget.Toolbar toolbar = findViewById(R.id.toolbar);
+        setActionBar(toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        int pad = dp(8);
-        bar.setPadding(pad * 2, pad, pad, pad);
-        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-
-        hint = new TextView(this);
-        hint.setText("Войдите любым способом — приложение само вернётся назад");
-        bar.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button done = new Button(this);
-        done.setText("Готово");
-        done.setAllCaps(false);
+        hint = findViewById(R.id.hint);
+        loading = findViewById(R.id.loading);
+        web = findViewById(R.id.web);
+        Button done = findViewById(R.id.done);
         done.setOnClickListener(v -> finishLogin(true));
-        bar.addView(done);
-
-        loading = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        loading.setIndeterminate(true);
-
-        web = new WebView(this);
-        root.addView(bar);
-        root.addView(loading, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
-        root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        setContentView(root);
 
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
@@ -157,7 +138,4 @@ public class LoginActivity extends Activity {
         super.onDestroy();
     }
 
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
-    }
 }

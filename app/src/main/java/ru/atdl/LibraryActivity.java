@@ -3,20 +3,15 @@ package ru.atdl;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.text.TextUtils;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -36,36 +31,34 @@ public class LibraryActivity extends Activity {
 
     private List<BookStore> books;
     private BaseAdapter adapter;
-    private TextView empty;
+    private View empty;
+    private ListView list;
+    private TextView summary, summarySize;
     private final Map<Long, Bitmap> thumbs = new HashMap<>();
-    private final SimpleDateFormat df = new SimpleDateFormat("dd.MM.yy HH:mm", Locale.getDefault());
+    private final SimpleDateFormat df = new SimpleDateFormat("dd.MM.yy 'в' HH:mm", Locale.getDefault());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("Мои книги");
+        setContentView(R.layout.activity_library);
+        android.widget.Toolbar toolbar = findViewById(R.id.toolbar);
+        setActionBar(toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        list = findViewById(R.id.list);
+        empty = findViewById(R.id.empty);
+        findViewById(R.id.emptyAction).setOnClickListener(v -> finish());
 
-        Button updateAll = new Button(this);
-        updateAll.setAllCaps(false);
-        updateAll.setText("Обновить все (докачать новые главы)");
+        View header = getLayoutInflater().inflate(R.layout.library_header, list, false);
+        summary = header.findViewById(R.id.summary);
+        summarySize = header.findViewById(R.id.summarySize);
+        Button updateAll = header.findViewById(R.id.updateAll);
         updateAll.setOnClickListener(v -> {
             long[] ids = new long[books.size()];
             for (int i = 0; i < ids.length; i++) ids[i] = books.get(i).workId;
             finishWith(ids, false);
         });
-        root.addView(updateAll);
-
-        empty = new TextView(this);
-        empty.setText("Пока пусто: скачайте книгу, и она появится здесь.");
-        empty.setPadding(dp(16), dp(16), dp(16), dp(16));
-        root.addView(empty);
-
-        ListView list = new ListView(this);
-        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        setContentView(root);
+        list.addHeaderView(header, null, false);
 
         books = BookStore.all(this);
         adapter = new BaseAdapter() {
@@ -73,67 +66,60 @@ public class LibraryActivity extends Activity {
             @Override public Object getItem(int i) { return books.get(i); }
             @Override public long getItemId(int i) { return books.get(i).workId; }
             @Override public View getView(int i, View convert, ViewGroup parent) {
-                return bindRow(convert instanceof Row ? (Row) convert : new Row(), books.get(i));
+                Row r = convert != null ? (Row) convert.getTag() : new Row(parent);
+                bindRow(r, books.get(i));
+                return r.root;
             }
         };
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, pos, id) -> actions(books.get(pos)));
+        // Позиции сдвинуты на 1 из-за шапки списка
+        list.setOnItemClickListener((p, v, pos, id) -> actions(books.get(pos - list.getHeaderViewsCount())));
         list.setOnItemLongClickListener((p, v, pos, id) -> {
-            confirmDelete(books.get(pos));
+            confirmDelete(books.get(pos - list.getHeaderViewsCount()));
             return true;
         });
-        updateAll.setEnabled(!books.isEmpty());
-        empty.setVisibility(books.isEmpty() ? View.VISIBLE : View.GONE);
+        refreshState();
+    }
+
+    private void refreshState() {
+        boolean none = books.isEmpty();
+        empty.setVisibility(none ? View.VISIBLE : View.GONE);
+        list.setVisibility(none ? View.GONE : View.VISIBLE);
+        long size = 0;
+        for (BookStore b : books) size += b.size();
+        int n = books.size();
+        summary.setText(n + " " + MainActivity.plural(n, "книга", "книги", "книг"));
+        summarySize.setText(size > 0 ? formatSize(size) + " в Загрузках/AuthorToday" : "Файлы в Загрузках/AuthorToday");
     }
 
     // ---------- строка списка ----------
 
-    private class Row extends LinearLayout {
-        final ImageView cover;
-        final TextView title, author, status, info;
+    private class Row {
+        final View root;
+        final ImageView cover, more;
+        final TextView title, author, status, newBadge, info, date;
+        BookStore book;
 
-        Row() {
-            super(LibraryActivity.this);
-            setOrientation(HORIZONTAL);
-            setPadding(dp(12), dp(10), dp(12), dp(10));
-
-            cover = new ImageView(getContext());
-            cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            cover.setBackgroundColor(0xFFE0E0E0);
-            LayoutParams clp = new LayoutParams(dp(64), dp(92));
-            clp.rightMargin = dp(12);
-            addView(cover, clp);
-
-            LinearLayout col = new LinearLayout(getContext());
-            col.setOrientation(VERTICAL);
-            title = text(16, Color.BLACK, 2);
-            title.setTypeface(Typeface.DEFAULT_BOLD);
-            author = text(14, 0xFF555555, 1);
-            status = text(12, Color.WHITE, 1);
-            status.setPadding(dp(6), dp(1), dp(6), dp(1));
-            info = text(12, 0xFF777777, 2);
-            col.addView(title);
-            col.addView(author);
-            LayoutParams slp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slp.topMargin = dp(4);
-            slp.bottomMargin = dp(2);
-            col.addView(status, slp);
-            col.addView(info);
-            addView(col, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            setGravity(Gravity.CENTER_VERTICAL);
-        }
-
-        private TextView text(int sp, int color, int lines) {
-            TextView t = new TextView(getContext());
-            t.setTextSize(sp);
-            t.setTextColor(color);
-            t.setMaxLines(lines);
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            return t;
+        Row(ViewGroup parent) {
+            root = getLayoutInflater().inflate(R.layout.item_book, parent, false);
+            root.setTag(this);
+            cover = root.findViewById(R.id.cover);
+            cover.setClipToOutline(true); // скруглённые углы обложки по форме фона
+            more = root.findViewById(R.id.more);
+            title = root.findViewById(R.id.title);
+            author = root.findViewById(R.id.author);
+            status = root.findViewById(R.id.status);
+            newBadge = root.findViewById(R.id.newBadge);
+            info = root.findViewById(R.id.info);
+            date = root.findViewById(R.id.date);
+            more.setOnClickListener(v -> {
+                if (book != null) actions(book);
+            });
         }
     }
 
-    private View bindRow(Row r, BookStore b) {
+    private void bindRow(Row r, BookStore b) {
+        r.book = b;
         r.title.setText(b.title());
         r.author.setText(b.author().isEmpty() ? "Автор неизвестен" : b.author());
 
@@ -143,23 +129,43 @@ public class LibraryActivity extends Activity {
         } else {
             r.status.setVisibility(View.VISIBLE);
             r.status.setText(st);
-            int color = "Завершена".equals(st) ? 0xFF2E7D32 : "Заморожена".equals(st) ? 0xFF607D8B : 0xFF1565C0;
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(color);
-            bg.setCornerRadius(dp(4));
-            r.status.setBackground(bg);
+            int fg, bg;
+            if ("Завершена".equals(st)) {
+                fg = R.color.status_done; bg = R.color.status_done_bg;
+            } else if ("Заморожена".equals(st)) {
+                fg = R.color.status_frozen; bg = R.color.status_frozen_bg;
+            } else {
+                fg = R.color.status_progress; bg = R.color.status_progress_bg;
+            }
+            ColorStateList fgc = getResources().getColorStateList(fg, getTheme());
+            r.status.setTextColor(fgc);
+            r.status.setCompoundDrawableTintList(fgc);
+            r.status.setBackgroundTintList(getResources().getColorStateList(bg, getTheme()));
+        }
+
+        if (b.lastNew() > 0) {
+            r.newBadge.setVisibility(View.VISIBLE);
+            r.newBadge.setText("+" + b.lastNew() + " " + MainActivity.plural(b.lastNew(), "глава", "главы", "глав"));
+        } else {
+            r.newBadge.setVisibility(View.GONE);
         }
 
         StringBuilder info = new StringBuilder();
-        info.append(b.chapterCount()).append(" гл.");
+        int ch = b.chapterCount();
+        info.append(ch).append(' ').append(MainActivity.plural(ch, "глава", "главы", "глав"));
         if (b.missingCount() > 0) info.append(" (недоступно ").append(b.missingCount()).append(")");
         if (b.size() > 0) info.append(" · ").append(formatSize(b.size()));
-        info.append("\nобновлено ").append(df.format(new Date(b.updatedAt())));
-        if (b.lastNew() > 0) info.append(" · +").append(b.lastNew()).append(" гл.");
         r.info.setText(info);
+        r.date.setText("Обновлено " + df.format(new Date(b.updatedAt())));
 
-        r.cover.setImageBitmap(thumb(b));
-        return r;
+        Bitmap bmp = thumb(b);
+        if (bmp != null) {
+            r.cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            r.cover.setImageBitmap(bmp);
+        } else {
+            r.cover.setScaleType(ImageView.ScaleType.CENTER);
+            r.cover.setImageResource(R.drawable.ic_book_placeholder);
+        }
     }
 
     private Bitmap thumb(BookStore b) {
@@ -222,7 +228,7 @@ public class LibraryActivity extends Activity {
                     books.remove(b);
                     thumbs.remove(b.workId);
                     adapter.notifyDataSetChanged();
-                    empty.setVisibility(books.isEmpty() ? View.VISIBLE : View.GONE);
+                    refreshState();
                 })
                 .setNegativeButton("Отмена", null)
                 .show();

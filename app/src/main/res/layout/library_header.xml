@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="8dp"
+    android:paddingBottom="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/summary"
+                style="@style/Text.Atdl.Title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="3 книги" />
+
+            <TextView
+                android:id="@+id/summarySize"
+                style="@style/Text.Atdl.Secondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="12,4 МБ в Загрузках/AuthorToday" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/updateAll"
+            style="@style/Widget.Atdl.Button.Small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:drawableStart="@drawable/ic_refresh"
+            android:text="Обновить все" />
+    </LinearLayout>
+
+    <TextView
+        style="@style/Text.Atdl.Caption"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Нажмите на книгу, чтобы обновить или открыть. Удерживайте, чтобы удалить." />
+</LinearLayout>

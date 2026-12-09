@@ -1,8 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.DarkActionBar">
-        <item name="android:colorPrimary">#1E3A5F</item>
-        <item name="android:colorPrimaryDark">#152A45</item>
-        <item name="android:colorAccent">#F5A623</item>
+    <!-- Платформенная основа: светлая здесь, тёмная в values-night -->
+    <style name="Theme.Atdl.Platform" parent="@android:style/Theme.Material.Light.NoActionBar" />
+    <style name="ThemeOverlay.Atdl.Popup" parent="@android:style/ThemeOverlay.Material.Light" />
+    <style name="Theme.Atdl.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
     </style>
+
+    <style name="Theme.Atdl.Base" parent="Theme.Atdl.Platform">
+        <item name="android:colorPrimary">@color/bar</item>
+        <item name="android:colorPrimaryDark">@color/bar_dark</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
+        <item name="android:colorControlHighlight">@color/ripple</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_tertiary</item>
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:alertDialogTheme">@style/Theme.Atdl.Dialog</item>
+    </style>
+
+    <style name="AppTheme" parent="Theme.Atdl.Base" />
 </resources>

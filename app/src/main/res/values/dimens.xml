@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="gutter">16dp</dimen>
+    <dimen name="card_gap">12dp</dimen>
+    <dimen name="card_pad">16dp</dimen>
+    <dimen name="radius_card">20dp</dimen>
+    <dimen name="radius_control">14dp</dimen>
+    <dimen name="button_height">48dp</dimen>
+</resources>

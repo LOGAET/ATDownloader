@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg">
+
+    <Toolbar
+        android:id="@+id/toolbar"
+        style="@style/Widget.Atdl.Toolbar"
+        android:navigationIcon="@drawable/ic_arrow_back"
+        android:navigationContentDescription="Назад"
+        android:title="Мои книги" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ListView
+            android:id="@+id/list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:listSelector="@android:color/transparent"
+            android:paddingStart="@dimen/gutter"
+            android:paddingEnd="@dimen/gutter"
+            android:paddingTop="8dp"
+            android:paddingBottom="24dp"
+            android:scrollbarStyle="outsideOverlay" />
+
+        <!-- Пустое состояние -->
+        <LinearLayout
+            android:id="@+id/empty"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingStart="40dp"
+            android:paddingEnd="40dp"
+            android:paddingBottom="48dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="112dp"
+                android:layout_height="112dp"
+                android:background="@drawable/bg_circle"
+                android:backgroundTint="@color/accent_container">
+
+                <ImageView
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_books"
+                    android:tint="@color/on_accent_container"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+
+            <TextView
+                style="@style/Text.Atdl.Headline"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="Здесь пока пусто" />
+
+            <TextView
+                style="@style/Text.Atdl.Secondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:textSize="14sp"
+                android:text="Скачайте первую книгу — она появится здесь, и новые главы можно будет докачивать одной кнопкой." />
+
+            <Button
+                android:id="@+id/emptyAction"
+                style="@style/Widget.Atdl.Button.Filled"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:drawableStart="@drawable/ic_download"
+                android:text="Скачать книгу" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>
