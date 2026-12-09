@@ -9,8 +9,9 @@
 
     <application
         android:label="AT Загрузчик"
-        android:icon="@android:drawable/stat_sys_download_done"
-        android:theme="@android:style/Theme.Material.Light.DarkActionBar"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
+        android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
 
         <activity

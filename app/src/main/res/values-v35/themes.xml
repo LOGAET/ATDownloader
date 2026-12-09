@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 15 принудительно рисует контент под системными панелями, и шапка перекрывает экран.
+         Пока интерфейс на классической ActionBar — отключаем это. -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.DarkActionBar">
+        <item name="android:colorPrimary">#1E3A5F</item>
+        <item name="android:colorPrimaryDark">#152A45</item>
+        <item name="android:colorAccent">#F5A623</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

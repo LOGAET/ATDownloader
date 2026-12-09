@@ -96,6 +96,8 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
+        // Фокус на контейнере, а не на поле ссылки: иначе экран при открытии прокручивается вниз
+        root.setFocusableInTouchMode(true);
         scroll.addView(root);
 
         LinearLayout authRow = row();
@@ -173,6 +175,7 @@ public class MainActivity extends Activity {
         root.addView(log);
 
         setContentView(scroll);
+        root.requestFocus();
     }
 
     private void refreshAuth() {
