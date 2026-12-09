@@ -15,6 +15,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -49,6 +50,8 @@ final class Downloader {
         String author = "";
         String annotation = "";
         String coverUrl;
+        String coverThumbUrl;  // маленькая обложка для списка книг
+        String status = "";    // «Завершена» / «В процессе» / «Заморожена»
         String userId = "";
         int newChapters;  // сколько глав скачано в этот раз
         final List<Chapter> chapters = new ArrayList<>();
@@ -182,22 +185,50 @@ final class Downloader {
 
     // ---------- разбор HTML ----------
 
-    private static void parseMeta(String html, Book b) {
-        String t = firstGroup(html, "<h1[^>]*class=\"[^\"]*book-title[^\"]*\"[^>]*>([\\s\\S]*?)</h1>");
+    /** Разбирает страницу /work/{id}; поддерживает и мобильную, и десктопную вёрстку. */
+    static void parseMeta(String html, Book b) {
+        String t = firstGroup(html, "<h1[^>]*class=\"[^\"]*(?:card-title|book-title)[^\"]*\"[^>]*>([\\s\\S]*?)</h1>");
         if (t.isEmpty()) t = metaContent(html, "og:title");
-        b.title = Fb2Writer.htmlToPlain(t).trim();
+        if (t.isEmpty()) t = firstGroup(html, "\"workTitle\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+        b.title = Fb2Writer.htmlToPlain(t).replaceAll("\\s+", " ").trim();
 
-        String a = firstGroup(html, "<div[^>]*class=\"[^\"]*book-authors[^\"]*\"[^>]*>([\\s\\S]*?)</div>");
-        if (a.isEmpty()) a = firstGroup(html, "itemprop=\"author\"[\\s\\S]*?<a[^>]*>([\\s\\S]*?)</a>");
-        if (a.isEmpty()) a = firstGroup(html, "<meta\\s+name=\"author\"\\s+content=\"([^\"]*)\"");
-        b.author = Fb2Writer.htmlToPlain(a).replaceAll("\\s+", " ").trim();
+        // Авторы: <span itemprop="author"><meta content="Имя" itemprop="name">…
+        List<String> authors = new ArrayList<>();
+        Matcher am = Pattern.compile("itemprop=\"author\"[^>]*>\\s*<meta\\s+content=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE).matcher(html);
+        while (am.find()) {
+            String name = Fb2Writer.decodeEntities(am.group(1)).trim();
+            if (!name.isEmpty() && !authors.contains(name)) authors.add(name);
+        }
+        if (authors.isEmpty()) {
+            String a = firstGroup(html, "<div[^>]*class=\"[^\"]*(?:book-authors|card-author)[^\"]*\"[^>]*>([\\s\\S]*?)</div>");
+            a = Fb2Writer.htmlToPlain(a).replaceAll("\\s+", " ").trim();
+            if (!a.isEmpty()) authors.add(a);
+        }
+        b.author = String.join(", ", authors);
 
-        String ann = firstGroup(html, "<div[^>]*class=\"[^\"]*annotation[^\"]*\"[^>]*>([\\s\\S]*?)</div>\\s*</div>");
+        String ann = firstGroup(html, "<div[^>]*class=\"[^\"]*(?:card-description|annotation)[^\"]*\"[^>]*>([\\s\\S]*?)</div>");
         if (ann.isEmpty()) ann = metaContent(html, "og:description");
-        b.annotation = Fb2Writer.htmlToPlain(ann.replaceAll("(?i)<br\\s*/?>|</p>", "\n")).trim();
+        b.annotation = Fb2Writer.htmlToPlain(ann.replaceAll("(?i)<br\\s*/?>|</p>", "\n"))
+                .replaceAll("[ \\t\\u00A0]+", " ").replaceAll("\\s*\n\\s*", "\n").trim();
 
-        String cover = metaContent(html, "og:image");
-        if (!cover.isEmpty()) b.coverUrl = absolute(cover);
+        // Обложка: в мобильной вёрстке — coverUrl в параметрах кнопки покупки (маленькая, с ?width=…)
+        String cover = Fb2Writer.decodeEntities(firstGroup(html, "\"coverUrl\"\\s*:\\s*\"([^\"]+)\""));
+        if (cover.isEmpty()) cover = metaContent(html, "og:image");
+        if (cover.isEmpty()) cover = firstGroup(html, "<img[^>]+class=\"[^\"]*cover-image[^\"]*\"[^>]+src=\"([^\"]+)\"");
+        if (!cover.isEmpty()) {
+            cover = absolute(cover);
+            b.coverThumbUrl = cover;
+            int q = cover.indexOf('?');
+            b.coverUrl = q > 0 ? cover.substring(0, q) : cover; // полный размер — для FB2
+        }
+
+        // Статус: <label class="label label-success">…весь текст</label> / «в процессе»
+        String label = firstGroup(html, "<label class=\"label label-[a-z]+\">([\\s\\S]{0,400}?)</label>");
+        String st = Fb2Writer.htmlToPlain(label).replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+        if (html.contains("\"freezed\":true") || st.contains("заморож")) b.status = "Заморожена";
+        else if (st.contains("весь текст") || st.contains("заверш")) b.status = "Завершена";
+        else if (st.contains("в процессе")) b.status = "В процессе";
+        else b.status = "";
     }
 
     private static String metaContent(String html, String prop) {

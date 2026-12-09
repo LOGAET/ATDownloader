@@ -121,7 +121,26 @@ final class BookStore {
         return meta.optLong("updatedAt", 0);
     }
 
-    void saveInfo(Downloader.Book b, String fileName, String fileLocation) throws Exception {
+    String status() {
+        return meta.optString("status", "");
+    }
+
+    long size() {
+        return meta.optLong("size", 0);
+    }
+
+    int lastNew() {
+        return meta.optInt("lastNew", 0);
+    }
+
+    File coverThumb() {
+        return new File(dir, "cover_thumb.jpg");
+    }
+
+    void saveInfo(Downloader.Book b, String fileName, String fileLocation, long size) throws Exception {
+        meta.put("status", b.status);
+        meta.put("size", size);
+        meta.put("lastNew", b.newChapters);
         meta.put("title", b.title);
         meta.put("author", b.author);
         meta.put("fileName", fileName);

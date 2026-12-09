@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
 
         LinearLayout authRow = row();
         authRow.addView(button("Войти", v -> startActivityForResult(new Intent(this, LoginActivity.class), REQ_LOGIN)), weight());
-        authRow.addView(button("Вставить куки", v -> pasteCookieDialog()), weight());
+        authRow.addView(button("Куки", v -> pasteCookieDialog()), weight());
         authRow.addView(button("Выйти", v -> {
             Prefs.logout(this);
             refreshAuth();
@@ -202,54 +202,25 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_LOGIN) refreshAuth();
+        if (requestCode == REQ_LIBRARY) {
+            refreshLibraryButton();
+            if (resultCode == RESULT_OK && data != null) {
+                long[] ids = data.getLongArrayExtra(LibraryActivity.EXTRA_IDS);
+                if (ids != null && ids.length > 0) {
+                    List<Long> list = new ArrayList<>();
+                    for (long id : ids) list.add(id);
+                    startJobs(list, data.getBooleanExtra(LibraryActivity.EXTRA_FULL, false));
+                }
+            }
+        }
     }
 
     // ================= библиотека =================
 
-    private void showLibrary() {
-        List<BookStore> books = BookStore.all(this);
-        if (books.isEmpty()) {
-            Toast.makeText(this, "Пока пусто: скачайте книгу, и она появится здесь", Toast.LENGTH_LONG).show();
-            return;
-        }
-        SimpleDateFormat df = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault());
-        String[] items = new String[books.size()];
-        for (int i = 0; i < books.size(); i++) {
-            BookStore b = books.get(i);
-            items[i] = b.title() + (b.author().isEmpty() ? "" : " — " + b.author())
-                    + "\n" + b.chapterCount() + " гл."
-                    + (b.missingCount() > 0 ? " (недоступно " + b.missingCount() + ")" : "")
-                    + ", обновлено " + df.format(new Date(b.updatedAt()));
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Мои книги")
-                .setItems(items, (d, which) -> bookActions(books.get(which)))
-                .setNegativeButton("Закрыть", null)
-                .show();
-    }
+    private static final int REQ_LIBRARY = 3;
 
-    private void bookActions(BookStore b) {
-        String[] actions = {"Обновить (докачать новые главы)", "Перекачать полностью", "Открыть файл", "Удалить из списка"};
-        new AlertDialog.Builder(this)
-                .setTitle(b.title())
-                .setItems(actions, (d, which) -> {
-                    switch (which) {
-                        case 0: startJobs(Collections.singletonList(b.workId), false); break;
-                        case 1: startJobs(Collections.singletonList(b.workId), true); break;
-                        case 2: openFile(b.fileLocation()); break;
-                        case 3:
-                            new AlertDialog.Builder(this)
-                                    .setMessage("Удалить «" + b.title() + "» из списка? Сохранённые главы будут удалены, сам FB2 в Загрузках останется.")
-                                    .setPositiveButton("Удалить", (d2, w2) -> {
-                                        b.delete();
-                                        refreshLibraryButton();
-                                    })
-                                    .setNegativeButton("Отмена", null)
-                                    .show();
-                            break;
-                    }
-                })
-                .show();
+    private void showLibrary() {
+        startActivityForResult(new Intent(this, LibraryActivity.class), REQ_LIBRARY);
     }
 
     private void updateAll() {
@@ -331,12 +302,15 @@ public class MainActivity extends Activity {
             if (total > 0) progress.setProgress(done * 100 / total);
             appendLog(msg);
         }));
+        if (!book.status.isEmpty()) ui("Статус: " + book.status);
+        saveThumb(dl, book, store);
         int missing = 0;
         for (Downloader.Chapter ch : book.chapters) if (ch.file == null) missing++;
         if (missing > 0) ui("Недоступно глав: " + missing + " (не куплены или нужен вход)");
 
         boolean fileGone = !firstTime && !fileExists(store.fileLocation());
         if (!firstTime && !full && book.newChapters == 0 && !fileGone) {
+            store.saveInfo(book, store.fileName(), store.fileLocation(), store.size()); // статус/обложка могли смениться
             ui("«" + book.title + "»: новых глав нет, файл не менялся.");
             lastFile = store.fileLocation();
             runOnUiThread(() -> openBtn.setEnabled(true));
@@ -370,6 +344,7 @@ public class MainActivity extends Activity {
         }
 
         String name = firstTime ? fileName(book) + ".fb2" : store.fileName();
+        long size = tmp.length();
         String location;
         try {
             location = publish(tmp, name, firstTime || fileGone ? null : store.fileLocation());
@@ -377,7 +352,7 @@ public class MainActivity extends Activity {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
         }
-        store.saveInfo(book, name, location);
+        store.saveInfo(book, name, location, size);
         lastFile = location;
 
         if (withImages && (w.imageCount() > 0 || w.imageFailures() > 0)) {
@@ -387,6 +362,22 @@ public class MainActivity extends Activity {
         else ui("Обновлено (+" + book.newChapters + " гл.): Загрузки/AuthorToday/" + name);
         runOnUiThread(() -> openBtn.setEnabled(true));
         return true;
+    }
+
+    /** Маленькая обложка для каталога «Мои книги» (качается даже без галочки иллюстраций). */
+    private void saveThumb(Downloader dl, Downloader.Book book, BookStore store) {
+        if (book.coverThumbUrl == null) return;
+        try {
+            Downloader.Resp r = dl.image(book.coverThumbUrl);
+            File tmp = new File(store.dir, "cover_thumb.tmp");
+            try (OutputStream os = new FileOutputStream(tmp)) {
+                os.write(r.bytes);
+            }
+            //noinspection ResultOfMethodCallIgnored
+            tmp.renameTo(store.coverThumb());
+        } catch (Throwable ignored) {
+            // без обложки в каталоге — не страшно
+        }
     }
 
     private static String fileName(Downloader.Book b) {
@@ -475,17 +466,21 @@ public class MainActivity extends Activity {
     }
 
     private void openFile(String location) {
+        openFile(this, location);
+    }
+
+    static void openFile(Activity a, String location) {
         if (location == null || !location.startsWith("content://")) {
-            Toast.makeText(this, "Файл в папке Загрузки/AuthorToday", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, "Файл в папке Загрузки/AuthorToday", Toast.LENGTH_LONG).show();
             return;
         }
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.setDataAndType(Uri.parse(location), MIME);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
-            startActivity(Intent.createChooser(i, "Открыть книгу"));
+            a.startActivity(Intent.createChooser(i, "Открыть книгу"));
         } catch (Exception e) {
-            Toast.makeText(this, "Нет приложения для FB2 (поставьте читалку, например FBReader)", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, "Нет приложения для FB2 (поставьте читалку, например FBReader)", Toast.LENGTH_LONG).show();
         }
     }
 
