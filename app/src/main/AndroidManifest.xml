@@ -55,6 +55,11 @@
             android:foregroundServiceType="dataSync" />
 
         <activity
+            android:name=".StorageActivity"
+            android:exported="false"
+            android:label="Место на телефоне" />
+
+        <activity
             android:name=".LoginActivity"
             android:exported="false"
             android:label="Вход на Author.Today" />

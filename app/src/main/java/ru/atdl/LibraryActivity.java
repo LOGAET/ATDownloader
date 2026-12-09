@@ -40,6 +40,8 @@ public class LibraryActivity extends Activity {
     static final String EXTRA_LABEL = "label";
     static final String EXTRA_SERIES_ID = "seriesId";
     static final String EXTRA_SERIES_NAME = "seriesName";
+    /** Экран цикла: книги по месту в приложении, самые тяжёлые сверху. */
+    static final String EXTRA_SORT_SIZE = "sortBySize";
 
     private static final int REQ_SERIES = 1;
 
@@ -57,6 +59,9 @@ public class LibraryActivity extends Activity {
     }
 
     private long seriesId;          // > 0 — экран цикла
+    private boolean sortBySize;
+    /** Место в приложении по книгам (считается только в режиме сортировки по размеру). */
+    private final Map<Long, StorageStats.Usage> sizes = new HashMap<>();
     private String seriesName = "";
     private Downloader.Series online; // список цикла с сайта (экран цикла)
     private String onlineError;
@@ -78,6 +83,7 @@ public class LibraryActivity extends Activity {
         seriesId = getIntent().getLongExtra(EXTRA_SERIES_ID, 0);
         String sn = getIntent().getStringExtra(EXTRA_SERIES_NAME);
         seriesName = sn == null ? "" : sn;
+        sortBySize = getIntent().getBooleanExtra(EXTRA_SORT_SIZE, false);
 
         setContentView(R.layout.activity_library);
         android.widget.Toolbar toolbar = findViewById(R.id.toolbar);
@@ -85,7 +91,7 @@ public class LibraryActivity extends Activity {
         toolbar.setNavigationOnClickListener(v -> finish());
         if (seriesId > 0) {
             toolbar.setTitle(seriesName.isEmpty() ? "Цикл" : seriesName);
-            toolbar.setSubtitle("Цикл");
+            toolbar.setSubtitle(sortBySize ? "Цикл · по размеру" : "Цикл");
         }
 
         list = findViewById(R.id.list);
@@ -157,6 +163,16 @@ public class LibraryActivity extends Activity {
             for (BookStore b : mine) byWork.put(b.workId, b);
             items.addAll(byWork.values());
             Collections.sort(items, (a, b) -> Integer.compare(numOf(a), numOf(b)));
+            if (sortBySize) {
+                // Скачанные — по месту в приложении (тяжёлые сверху), нескачанные — после, по номерам
+                for (BookStore b : mine) if (!sizes.containsKey(b.workId)) sizes.put(b.workId, StorageStats.of(b));
+                Collections.sort(items, (a, b) -> {
+                    boolean da = a instanceof BookStore, db = b instanceof BookStore;
+                    if (da && db) return Long.compare(sizeOf((BookStore) b), sizeOf((BookStore) a));
+                    if (da != db) return da ? -1 : 1;
+                    return Integer.compare(numOf(a), numOf(b));
+                });
+            }
             if (online != null && !online.name.isEmpty()) seriesName = online.name;
         } else {
             Map<Long, Group> groups = new LinkedHashMap<>();
@@ -200,6 +216,11 @@ public class LibraryActivity extends Activity {
         int n = 0;
         for (int c : perSeries.values()) if (c >= MIN_BOOKS_FOR_SERIES_CARD) n++;
         return n;
+    }
+
+    private long sizeOf(BookStore b) {
+        StorageStats.Usage u = sizes.get(b.workId);
+        return u == null ? 0 : u.total();
     }
 
     private static int numOf(Object o) {
@@ -255,8 +276,14 @@ public class LibraryActivity extends Activity {
                     ? "Скачано " + n + " из " + total + " " + MainActivity.plural(total, "книги", "книг", "книг")
                     : n + " " + MainActivity.plural(n, "книга", "книги", "книг"));
             StringBuilder sub = new StringBuilder();
-            sub.append(size > 0 ? formatSize(size) : "Файлы");
-            sub.append(" в Загрузках/AuthorToday");
+            if (sortBySize) {
+                long inApp = 0;
+                for (BookStore b : d) inApp += sizeOf(b);
+                sub.append(formatSize(inApp)).append(" в приложении");
+            } else {
+                sub.append(size > 0 ? formatSize(size) : "Файлы");
+                sub.append(" в Загрузках/AuthorToday");
+            }
             if (online != null && !online.audiobooks.isEmpty()) {
                 sub.append("\nАудиокниги цикла (").append(online.audiobooks.size()).append(") не показаны");
             }
@@ -270,6 +297,7 @@ public class LibraryActivity extends Activity {
             else hint.setText(missing > 0
                     ? "Бледные карточки — книги, которых ещё нет на телефоне. Нажмите, чтобы скачать."
                     : "Все книги цикла скачаны. Нажмите на книгу, чтобы обновить или открыть.");
+            if (sortBySize) hint.setText("Сверху — книги, которые занимают больше всего места в приложении. " + hint.getText());
         } else {
             int series = seriesCardCount(downloaded());
             String s = n + " " + MainActivity.plural(n, "книга", "книги", "книг");
@@ -456,6 +484,7 @@ public class LibraryActivity extends Activity {
         if (b.missingCount() > 0) info.append(" (недоступно ").append(b.missingCount()).append(")");
         if (b.size() > 0) info.append(" · ").append(formatSize(b.size()));
         r.info.setVisibility(View.VISIBLE);
+        if (sortBySize) info.append("\nВ приложении ").append(formatSize(sizeOf(b)));
         r.info.setText(info);
         r.date.setVisibility(View.VISIBLE);
         r.date.setText("Обновлено " + df.format(new Date(b.updatedAt())));
@@ -622,50 +651,22 @@ public class LibraryActivity extends Activity {
         reload(); // в цикле могли удалить книги
     }
 
-    private void actions(BookStore b) {
-        List<String> names = new ArrayList<>();
-        List<Runnable> acts = new ArrayList<>();
-        names.add("Обновить (докачать новые главы)");
-        acts.add(() -> finishWith(new long[]{b.workId}, false, null));
-        names.add("Перекачать полностью");
-        acts.add(() -> finishWith(new long[]{b.workId}, true, null));
-        names.add("Открыть файл");
-        acts.add(() -> MainActivity.openFile(this, b.fileLocation()));
-        if (seriesId == 0 && b.seriesId() > 0) {
-            names.add("Весь цикл «" + b.seriesName() + "»");
-            acts.add(() -> openSeries(b.seriesId(), b.seriesName()));
+    private final BookActions.Host host = new BookActions.Host() {
+        @Override public void download(long[] ids, boolean full, String label) { finishWith(ids, full, label); }
+        @Override public void openSeries(long id, String name) { LibraryActivity.this.openSeries(id, name); }
+        @Override public void onDeleted(BookStore b) {
+            thumbs.remove(b.workId);
+            sizes.remove(b.workId);
+            reload();
         }
-        names.add("Открыть на сайте");
-        acts.add(() -> {
-            // Само приложение тоже умеет открывать такие ссылки — исключаем его из выбора
-            Intent view = new Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse(Downloader.BASE + "/work/" + b.workId));
-            Intent chooser = Intent.createChooser(view, "Открыть в браузере");
-            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new android.content.ComponentName[]{
-                    new android.content.ComponentName(this, MainActivity.class)});
-            try {
-                startActivity(chooser);
-            } catch (Exception ignored) {
-            }
-        });
-        names.add("Удалить из списка");
-        acts.add(() -> confirmDelete(b));
-        new AlertDialog.Builder(this)
-                .setTitle(b.title())
-                .setItems(names.toArray(new String[0]), (d, which) -> acts.get(which).run())
-                .show();
+    };
+
+    private void actions(BookStore b) {
+        BookActions.show(this, b, seriesId == 0, host);
     }
 
     private void confirmDelete(BookStore b) {
-        new AlertDialog.Builder(this)
-                .setMessage("Удалить «" + b.title() + "» из списка? Сохранённые главы будут удалены, сам FB2 в Загрузках останется.")
-                .setPositiveButton("Удалить", (d, w) -> {
-                    b.delete();
-                    thumbs.remove(b.workId);
-                    reload();
-                })
-                .setNegativeButton("Отмена", null)
-                .show();
+        BookActions.confirmDelete(this, b, host);
     }
 
     private void confirmDeleteGroup(Group g) {

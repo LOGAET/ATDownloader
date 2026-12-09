@@ -38,4 +38,9 @@
     <color name="status_frozen">#5E6B7B</color>
     <color name="status_frozen_bg">#E7EBF0</color>
     <color name="error">#B3261E</color>
+
+    <!-- Диаграмма места: категориальные цвета, проверены на различимость (в т. ч. при дальтонизме) -->
+    <color name="chart_text">#257DE0</color>
+    <color name="chart_images">#F47230</color>
+    <color name="chart_other">#00B894</color>
 </resources>

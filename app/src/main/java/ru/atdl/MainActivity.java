@@ -33,6 +33,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
 
     private static final int REQ_LOGIN = 1;
     private static final int REQ_LIBRARY = 3;
+    private static final int REQ_STORAGE = 5;
     private static final String MIME = "application/x-fictionbook+xml";
 
     private EditText urlEdit;
@@ -240,6 +241,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
         // Пункты попадают в меню ⋮ на панели (Toolbar стоит вместо ActionBar)
         menu.add(0, 1, 0, "Войти заново");
         menu.add(0, 2, 0, "Ввести куки вручную");
+        menu.add(0, 3, 0, "Место на телефоне");
         return true;
     }
 
@@ -253,6 +255,10 @@ public class MainActivity extends Activity implements DownloadService.Observer {
             pasteCookieDialog();
             return true;
         }
+        if (item.getItemId() == 3) {
+            startActivityForResult(new Intent(this, StorageActivity.class), REQ_STORAGE);
+            return true;
+        }
         return super.onOptionsItemSelected(item);
     }
 
@@ -260,7 +266,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_LOGIN) refreshAuth();
-        if (requestCode == REQ_LIBRARY) {
+        if (requestCode == REQ_LIBRARY || requestCode == REQ_STORAGE) {
             refreshLibraryButton();
             if (resultCode == RESULT_OK && data != null) {
                 long[] ids = data.getLongArrayExtra(LibraryActivity.EXTRA_IDS);
