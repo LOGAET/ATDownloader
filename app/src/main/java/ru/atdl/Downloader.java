@@ -1,0 +1,339 @@
+package ru.atdl;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
+
+/**
+ * Загрузка книги с author.today через веб-читалку, по той же схеме, что AuthorTodayExtractor:
+ *  1) /reader/{workId}           — HTML, в нём список глав (chapters: [...]) и userId;
+ *  2) /reader/{workId}/chapter?id={chapterId} — JSON с зашифрованным текстом главы,
+ *     ключ приходит в заголовке ответа Reader-Secret;
+ *  3) расшифровка: key = reverse(secret) + "@_@" + userId; text[i] ^= key[i % key.length].
+ * Доступны только главы, которые открыты вашему аккаунту (бесплатные или купленные).
+ */
+final class Downloader {
+
+    static final String BASE = "https://author.today";
+
+    interface Listener {
+        void onProgress(int done, int total, String message);
+    }
+
+    static final class Chapter {
+        long id;
+        String title;
+        String html;      // расшифрованный HTML главы (null — глава недоступна)
+        String error;
+    }
+
+    static final class Book {
+        long workId;
+        String title = "";
+        String author = "";
+        String annotation = "";
+        String coverUrl;
+        String userId = "";
+        final List<Chapter> chapters = new ArrayList<>();
+    }
+
+    private final String cookie;
+    private final String userAgent;
+    private volatile boolean cancelled;
+
+    Downloader(String cookie, String userAgent) {
+        this.cookie = cookie == null ? "" : cookie;
+        this.userAgent = userAgent;
+    }
+
+    void cancel() {
+        cancelled = true;
+    }
+
+    static long parseWorkId(String input) {
+        if (input == null) return -1;
+        Matcher m = Pattern.compile("(?:work|reader|audiobook)/(\\d+)").matcher(input);
+        if (m.find()) return Long.parseLong(m.group(1));
+        m = Pattern.compile("^\\s*(\\d+)\\s*$").matcher(input);
+        if (m.find()) return Long.parseLong(m.group(1));
+        return -1;
+    }
+
+    /** Ищет первую ссылку в тексте (Chrome при «Поделиться» присылает «Название https://...»). */
+    static String extractUrl(String text) {
+        if (text == null) return "";
+        Matcher m = Pattern.compile("https?://\\S+").matcher(text);
+        return m.find() ? m.group() : text.trim();
+    }
+
+    Book download(String input, Listener l) throws Exception {
+        long workId = parseWorkId(input);
+        if (workId <= 0) throw new IOException("Не удалось найти номер книги в ссылке. Нужна ссылка вида https://author.today/work/123456");
+
+        Book book = new Book();
+        book.workId = workId;
+
+        l.onProgress(0, 0, "Загружаю страницу книги…");
+        String workHtml = get(BASE + "/work/" + workId, null, false).body;
+        parseMeta(workHtml, book);
+
+        l.onProgress(0, 0, "Загружаю читалку…");
+        String readerHtml = get(BASE + "/reader/" + workId, BASE + "/work/" + workId, false).body;
+        book.userId = findUserId(readerHtml);
+        if (book.userId.isEmpty()) book.userId = findUserId(workHtml);
+
+        JSONArray chapters = findChapters(readerHtml);
+        if (chapters == null || chapters.length() == 0) {
+            throw new IOException("Не нашёл список глав. Возможно, книга недоступна аккаунту или сайт изменил вёрстку.");
+        }
+        if (book.title.isEmpty()) {
+            book.title = firstGroup(readerHtml, "<title>([^<]+)</title>");
+        }
+
+        int total = chapters.length();
+        for (int i = 0; i < total; i++) {
+            if (cancelled) throw new IOException("Отменено");
+            JSONObject c = chapters.getJSONObject(i);
+            Chapter ch = new Chapter();
+            ch.id = c.getLong("id");
+            ch.title = c.optString("title", "Глава " + (i + 1));
+            if (ch.title.isEmpty() || "null".equals(ch.title)) ch.title = "Глава " + (i + 1);
+            l.onProgress(i, total, "Глава " + (i + 1) + "/" + total + ": " + ch.title);
+            try {
+                loadChapter(book, ch);
+            } catch (Exception e) {
+                ch.error = e.getMessage();
+            }
+            book.chapters.add(ch);
+            Thread.sleep(350); // не долбим сайт
+        }
+        l.onProgress(total, total, "Главы загружены");
+        return book;
+    }
+
+    private void loadChapter(Book book, Chapter ch) throws Exception {
+        String url = BASE + "/reader/" + book.workId + "/chapter?id=" + ch.id + "&_=" + System.currentTimeMillis();
+        Resp r = get(url, BASE + "/reader/" + book.workId + "/" + ch.id, true);
+        JSONObject json = new JSONObject(r.body);
+        if (!json.optBoolean("isSuccessful", false)) {
+            String msg = "Глава недоступна";
+            JSONArray msgs = json.optJSONArray("messages");
+            if (msgs != null && msgs.length() > 0) msg = msgs.optString(0, msg);
+            ch.error = msg;
+            return;
+        }
+        JSONObject data = json.getJSONObject("data");
+        String encrypted = data.optString("text", "");
+        String secret = r.readerSecret;
+        if (secret == null || secret.isEmpty()) {
+            // На всякий случай: в некоторых версиях ключ лежит прямо в JSON
+            secret = data.optString("key", "");
+        }
+        if (secret.isEmpty()) throw new IOException("Нет ключа Reader-Secret в ответе");
+        ch.html = decrypt(encrypted, secret, book.userId);
+    }
+
+    static String decrypt(String text, String secret, String userId) {
+        String key = new StringBuilder(secret).reverse() + "@_@" + (userId == null ? "" : userId);
+        int kl = key.length();
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            sb.append((char) (text.charAt(i) ^ key.charAt(i % kl)));
+        }
+        return sb.toString();
+    }
+
+    // ---------- разбор HTML ----------
+
+    private static void parseMeta(String html, Book b) {
+        String t = firstGroup(html, "<h1[^>]*class=\"[^\"]*book-title[^\"]*\"[^>]*>([\\s\\S]*?)</h1>");
+        if (t.isEmpty()) t = metaContent(html, "og:title");
+        b.title = Fb2Writer.htmlToPlain(t).trim();
+
+        String a = firstGroup(html, "<div[^>]*class=\"[^\"]*book-authors[^\"]*\"[^>]*>([\\s\\S]*?)</div>");
+        if (a.isEmpty()) a = firstGroup(html, "itemprop=\"author\"[\\s\\S]*?<a[^>]*>([\\s\\S]*?)</a>");
+        if (a.isEmpty()) a = firstGroup(html, "<meta\\s+name=\"author\"\\s+content=\"([^\"]*)\"");
+        b.author = Fb2Writer.htmlToPlain(a).replaceAll("\\s+", " ").trim();
+
+        String ann = firstGroup(html, "<div[^>]*class=\"[^\"]*annotation[^\"]*\"[^>]*>([\\s\\S]*?)</div>\\s*</div>");
+        if (ann.isEmpty()) ann = metaContent(html, "og:description");
+        b.annotation = Fb2Writer.htmlToPlain(ann.replaceAll("(?i)<br\\s*/?>|</p>", "\n")).trim();
+
+        String cover = metaContent(html, "og:image");
+        if (!cover.isEmpty()) b.coverUrl = absolute(cover);
+    }
+
+    private static String metaContent(String html, String prop) {
+        String v = firstGroup(html, "<meta[^>]+property=\"" + Pattern.quote(prop) + "\"[^>]+content=\"([^\"]*)\"");
+        if (v.isEmpty()) v = firstGroup(html, "<meta[^>]+content=\"([^\"]*)\"[^>]+property=\"" + Pattern.quote(prop) + "\"");
+        return v;
+    }
+
+    private static String findUserId(String html) {
+        String[] patterns = {
+                "userId\\s*:\\s*['\"]?(\\d+)",
+                "\"userId\"\\s*:\\s*(\\d+)",
+                "data-user-id=\"(\\d+)\"",
+                "app\\.user\\s*=\\s*\\{[^}]*?\\bid\\s*:\\s*(\\d+)",
+        };
+        for (String p : patterns) {
+            String v = firstGroup(html, p);
+            if (!v.isEmpty() && !"0".equals(v)) return v;
+        }
+        return "";
+    }
+
+    /** Находит в HTML читалки массив "chapters: [...]" и разбирает его как JSON. */
+    static JSONArray findChapters(String html) {
+        Matcher m = Pattern.compile("chapters\"?\\s*:\\s*\\[").matcher(html);
+        while (m.find()) {
+            int start = m.end() - 1;
+            int end = matchBracket(html, start);
+            if (end < 0) continue;
+            try {
+                JSONArray arr = new JSONArray(html.substring(start, end + 1));
+                if (arr.length() > 0 && arr.optJSONObject(0) != null && arr.getJSONObject(0).has("id")) {
+                    return arr;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static int matchBracket(String s, int open) {
+        int depth = 0;
+        boolean inStr = false;
+        char quote = 0;
+        for (int i = open; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (inStr) {
+                if (c == '\\') i++;
+                else if (c == quote) inStr = false;
+            } else if (c == '"' || c == '\'') {
+                inStr = true;
+                quote = c;
+            } else if (c == '[' || c == '{') {
+                depth++;
+            } else if (c == ']' || c == '}') {
+                depth--;
+                if (depth == 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    static String firstGroup(String s, String regex) {
+        Matcher m = Pattern.compile(regex, Pattern.CASE_INSENSITIVE).matcher(s);
+        return m.find() ? m.group(1) : "";
+    }
+
+    static String absolute(String url) {
+        if (url.startsWith("//")) return "https:" + url;
+        if (url.startsWith("/")) return BASE + url;
+        return url;
+    }
+
+    // ---------- HTTP ----------
+
+    static final class Resp {
+        int code;
+        String body;
+        byte[] bytes;
+        String contentType;
+        String readerSecret;
+    }
+
+    Resp get(String url, String referer, boolean xhr) throws IOException {
+        Resp r = request(url, referer, xhr);
+        r.body = new String(r.bytes, StandardCharsets.UTF_8);
+        if (r.code == 401 || r.code == 403) {
+            throw new IOException("Доступ запрещён (" + r.code + "). Войдите в аккаунт заново.");
+        }
+        if (r.code >= 400) throw new IOException("HTTP " + r.code + " для " + url);
+        return r;
+    }
+
+    /** Скачивает картинку и приводит её к JPEG/PNG (FB2 понимает только их). */
+    Resp image(String url) throws IOException {
+        Resp r = request(absolute(url), BASE + "/", false);
+        if (r.code >= 400) throw new IOException("HTTP " + r.code);
+        String ct = r.contentType == null ? "" : r.contentType.toLowerCase();
+        if (ct.contains("jpeg") || ct.contains("jpg") || isJpeg(r.bytes)) {
+            r.contentType = "image/jpeg";
+        } else if (ct.contains("png") || isPng(r.bytes)) {
+            r.contentType = "image/png";
+        } else {
+            Bitmap bmp = BitmapFactory.decodeByteArray(r.bytes, 0, r.bytes.length);
+            if (bmp == null) throw new IOException("Неизвестный формат картинки");
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 90, bos);
+            bmp.recycle();
+            r.bytes = bos.toByteArray();
+            r.contentType = "image/jpeg";
+        }
+        return r;
+    }
+
+    private static boolean isJpeg(byte[] b) {
+        return b.length > 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8;
+    }
+
+    private static boolean isPng(byte[] b) {
+        return b.length > 4 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+    }
+
+    private Resp request(String url, String referer, boolean xhr) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", userAgent);
+        c.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.5");
+        c.setRequestProperty("Accept-Encoding", "gzip");
+        if (url.startsWith(BASE) && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+        if (referer != null) c.setRequestProperty("Referer", referer);
+        if (xhr) {
+            c.setRequestProperty("X-Requested-With", "XMLHttpRequest");
+            c.setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01");
+        } else {
+            c.setRequestProperty("Accept", "text/html,application/xhtml+xml,image/avif,image/webp,*/*;q=0.8");
+        }
+        try {
+            Resp r = new Resp();
+            r.code = c.getResponseCode();
+            r.contentType = c.getContentType();
+            r.readerSecret = c.getHeaderField("Reader-Secret");
+            InputStream in = r.code >= 400 ? c.getErrorStream() : c.getInputStream();
+            if (in != null && "gzip".equalsIgnoreCase(c.getContentEncoding())) in = new GZIPInputStream(in);
+            r.bytes = in == null ? new byte[0] : readAll(in);
+            return r;
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        try (InputStream is = in) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+            return bos.toByteArray();
+        }
+    }
+}
