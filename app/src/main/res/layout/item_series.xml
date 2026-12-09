@@ -105,12 +105,12 @@
                     style="@style/Text.Atdl.Pill"
                     android:layout_width="wrap_content"
                     android:layout_height="24dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="4dp"
                     android:background="@drawable/bg_pill"
                     android:backgroundTint="@color/accent_container"
                     android:gravity="center_vertical"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
                     android:textColor="@color/on_accent_container"
                     android:text="5 книг" />
 
@@ -122,8 +122,8 @@
                     android:background="@drawable/bg_pill"
                     android:backgroundTint="@color/amber_container"
                     android:gravity="center_vertical"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
                     android:textColor="@color/on_amber_container"
                     android:text="+7 глав" />
             </LinearLayout>

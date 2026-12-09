@@ -29,7 +29,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="12dp"
             android:orientation="vertical">
 
             <TextView
@@ -77,12 +77,12 @@
                     style="@style/Text.Atdl.Pill"
                     android:layout_width="wrap_content"
                     android:layout_height="24dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="4dp"
                     android:background="@drawable/bg_pill"
                     android:backgroundTint="@color/accent_container"
                     android:gravity="center_vertical"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
                     android:textColor="@color/on_accent_container"
                     android:visibility="gone"
                     android:text="№2" />
@@ -92,13 +92,13 @@
                     style="@style/Text.Atdl.Pill"
                     android:layout_width="wrap_content"
                     android:layout_height="24dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="4dp"
                     android:background="@drawable/bg_pill"
                     android:drawableStart="@drawable/dot"
-                    android:drawablePadding="6dp"
+                    android:drawablePadding="4dp"
                     android:gravity="center_vertical"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="10dp"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
                     android:text="В процессе" />
 
                 <TextView
@@ -109,8 +109,8 @@
                     android:background="@drawable/bg_pill"
                     android:backgroundTint="@color/amber_container"
                     android:gravity="center_vertical"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
                     android:textColor="@color/on_amber_container"
                     android:text="+3 гл." />
             </LinearLayout>
@@ -135,7 +135,7 @@
 
         <ImageButton
             android:id="@+id/more"
-            android:layout_width="40dp"
+            android:layout_width="32dp"
             android:layout_height="40dp"
             android:background="@drawable/btn_text"
             android:contentDescription="Действия"

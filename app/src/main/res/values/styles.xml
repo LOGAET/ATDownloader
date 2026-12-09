@@ -41,9 +41,12 @@
         <item name="android:letterSpacing">0.06</item>
         <item name="android:textAllCaps">true</item>
     </style>
+    <!-- Плашки: всегда в одну строку; если места совсем нет — многоточие, а не перенос -->
     <style name="Text.Atdl.Pill" parent="">
         <item name="android:textSize">12sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
     </style>
 
     <!-- ===== Карточки ===== -->
