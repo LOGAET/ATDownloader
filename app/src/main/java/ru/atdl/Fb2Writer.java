@@ -2,10 +2,17 @@ package ru.atdl;
 
 import android.util.Base64;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.Writer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -16,67 +23,114 @@ import java.util.regex.Pattern;
 final class Fb2Writer {
 
     interface ImageLoader {
-        /** Возвращает {contentType, bytes} или null, если не удалось. */
+        /** Возвращает картинку (contentType + bytes) или null, если не удалось. */
         Downloader.Resp load(String url);
+    }
+
+    interface Progress {
+        void onImage(int count);
     }
 
     private final ImageLoader images;
     private final boolean withImages;
-    private final Map<String, String> imageIds = new LinkedHashMap<>(); // url -> id
-    private final List<String[]> binaries = new ArrayList<>();          // {id, type, base64}
+    private final File tmpDir;
+    private final Progress progress;
+    private final Map<String, String> imageIds = new HashMap<>();   // url -> id (null = не удалось)
+    private final List<String[]> binaries = new ArrayList<>();       // {id, type, path}
+    private int imageFailures;
 
-    Fb2Writer(ImageLoader images, boolean withImages) {
+    Fb2Writer(ImageLoader images, boolean withImages, File tmpDir, Progress progress) {
         this.images = images;
         this.withImages = withImages;
+        this.tmpDir = tmpDir;
+        this.progress = progress;
     }
 
-    String build(Downloader.Book b) {
-        StringBuilder sb = new StringBuilder(1 << 20);
-        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        sb.append("<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\" xmlns:l=\"http://www.w3.org/1999/xlink\">\n");
-        sb.append("<description>\n<title-info>\n<genre>prose</genre>\n");
-        appendAuthor(sb, b.author);
-        sb.append("<book-title>").append(esc(b.title.isEmpty() ? "Книга " + b.workId : b.title)).append("</book-title>\n");
-        if (!b.annotation.isEmpty()) {
-            sb.append("<annotation>");
-            for (String line : b.annotation.split("\n")) {
-                if (!line.trim().isEmpty()) sb.append("<p>").append(esc(line.trim())).append("</p>");
+    /** Пишет FB2 прямо в поток: книга не держится в памяти целиком, картинки лежат во временных файлах. */
+    void write(Downloader.Book b, Writer w) throws IOException {
+        try {
+            w.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+            w.write("<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\" xmlns:l=\"http://www.w3.org/1999/xlink\">\n");
+            StringBuilder sb = new StringBuilder();
+            sb.append("<description>\n<title-info>\n<genre>prose</genre>\n");
+            appendAuthor(sb, b.author);
+            sb.append("<book-title>").append(esc(b.title.isEmpty() ? "Книга " + b.workId : b.title)).append("</book-title>\n");
+            if (!b.annotation.isEmpty()) {
+                sb.append("<annotation>");
+                for (String line : b.annotation.split("\n")) {
+                    if (!line.trim().isEmpty()) sb.append("<p>").append(esc(line.trim())).append("</p>");
+                }
+                sb.append("</annotation>\n");
             }
-            sb.append("</annotation>\n");
-        }
-        String coverId = null;
-        if (b.coverUrl != null && withImages) coverId = registerImage(b.coverUrl, "cover");
-        if (coverId != null) {
-            sb.append("<coverpage><image l:href=\"#").append(coverId).append("\"/></coverpage>\n");
-        }
-        sb.append("<lang>ru</lang>\n</title-info>\n");
-        sb.append("<document-info>\n<author><nickname>AT Загрузчик</nickname></author>\n");
-        sb.append("<program-used>AT Загрузчик</program-used>\n");
-        sb.append("<date>").append(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date())).append("</date>\n");
-        sb.append("<src-url>").append(esc(Downloader.BASE + "/work/" + b.workId)).append("</src-url>\n");
-        sb.append("<id>author.today-").append(b.workId).append("</id>\n<version>1.0</version>\n");
-        sb.append("</document-info>\n</description>\n");
-
-        sb.append("<body>\n<title><p>").append(esc(b.author)).append("</p><p>").append(esc(b.title)).append("</p></title>\n");
-        for (Downloader.Chapter ch : b.chapters) {
-            sb.append("<section>\n<title><p>").append(esc(ch.title)).append("</p></title>\n");
-            if (ch.html == null) {
-                sb.append("<p><emphasis>[Глава недоступна").append(ch.error != null ? ": " + esc(ch.error) : "")
-                        .append("]</emphasis></p>\n");
-            } else {
-                String body = htmlToFb2(ch.html);
-                sb.append(body.isEmpty() ? "<empty-line/>" : body);
+            String coverId = null;
+            if (b.coverUrl != null && withImages) coverId = registerImage(b.coverUrl, "cover");
+            if (coverId != null) {
+                sb.append("<coverpage><image l:href=\"#").append(coverId).append("\"/></coverpage>\n");
             }
-            sb.append("</section>\n");
-        }
-        sb.append("</body>\n");
+            sb.append("<lang>ru</lang>\n</title-info>\n");
+            sb.append("<document-info>\n<author><nickname>AT Загрузчик</nickname></author>\n");
+            sb.append("<program-used>AT Загрузчик</program-used>\n");
+            sb.append("<date>").append(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date())).append("</date>\n");
+            sb.append("<src-url>").append(esc(Downloader.BASE + "/work/" + b.workId)).append("</src-url>\n");
+            sb.append("<id>author.today-").append(b.workId).append("</id>\n<version>1.0</version>\n");
+            sb.append("</document-info>\n</description>\n");
+            sb.append("<body>\n<title><p>").append(esc(b.author)).append("</p><p>").append(esc(b.title)).append("</p></title>\n");
+            w.write(sb.toString());
 
-        for (String[] bin : binaries) {
-            sb.append("<binary id=\"").append(bin[0]).append("\" content-type=\"").append(bin[1]).append("\">")
-                    .append(bin[2]).append("</binary>\n");
+            for (Downloader.Chapter ch : b.chapters) {
+                w.write("<section>\n<title><p>" + esc(ch.title) + "</p></title>\n");
+                if (ch.html == null) {
+                    w.write("<p><emphasis>[Глава недоступна" + (ch.error != null ? ": " + esc(ch.error) : "") + "]</emphasis></p>\n");
+                } else {
+                    String body = htmlToFb2(ch.html);
+                    w.write(body.isEmpty() ? "<empty-line/>" : body);
+                }
+                w.write("</section>\n");
+                ch.html = null; // освобождаем память по ходу
+            }
+            w.write("</body>\n");
+
+            for (String[] bin : binaries) {
+                w.write("<binary id=\"" + bin[0] + "\" content-type=\"" + bin[1] + "\">");
+                writeBase64(new File(bin[2]), w);
+                w.write("</binary>\n");
+            }
+            w.write("</FictionBook>\n");
+            w.flush();
+        } finally {
+            for (String[] bin : binaries) {
+                //noinspection ResultOfMethodCallIgnored
+                new File(bin[2]).delete();
+            }
         }
-        sb.append("</FictionBook>\n");
-        return sb.toString();
+    }
+
+    private static void writeBase64(File f, Writer w) throws IOException {
+        byte[] buf = new byte[3 * 16384]; // кратно 3, чтобы куски склеивались без '='
+        try (InputStream in = new FileInputStream(f)) {
+            int n;
+            while ((n = readFully(in, buf)) > 0) {
+                w.write(Base64.encodeToString(buf, 0, n, Base64.NO_WRAP));
+            }
+        }
+    }
+
+    private static int readFully(InputStream in, byte[] buf) throws IOException {
+        int total = 0;
+        while (total < buf.length) {
+            int n = in.read(buf, total, buf.length - total);
+            if (n < 0) break;
+            total += n;
+        }
+        return total;
+    }
+
+    int imageCount() {
+        return binaries.size();
+    }
+
+    int imageFailures() {
+        return imageFailures;
     }
 
     private static void appendAuthor(StringBuilder sb, String author) {
@@ -96,23 +150,41 @@ final class Fb2Writer {
         sb.append("</author>\n");
     }
 
-    private String registerImage(String url, String preferredId) {
-        String abs = Downloader.absolute(url);
-        if (imageIds.containsKey(abs)) return imageIds.get(abs);
-        Downloader.Resp r = images.load(abs);
-        if (r == null) return null;
-        String id = preferredId != null ? preferredId : "img" + (binaries.size() + 1);
-        String ext = r.contentType.endsWith("png") ? ".png" : ".jpg";
-        id = id + ext;
-        binaries.add(new String[]{id, r.contentType, Base64.encodeToString(r.bytes, Base64.NO_WRAP)});
-        imageIds.put(abs, id);
+    private String registerImage(String rawUrl, String preferredId) {
+        String url = decodeEntities(rawUrl).trim();
+        if (url.isEmpty()) return null;
+        if (!url.startsWith("data:")) url = Downloader.absolute(url);
+        if (imageIds.containsKey(url)) return imageIds.get(url);
+        String id = null;
+        try {
+            // После множества ошибок подряд картинки больше не пробуем — книга важнее
+            if (imageFailures < 15 || !binaries.isEmpty()) {
+                Downloader.Resp r = images.load(url);
+                if (r != null && r.bytes != null && r.bytes.length > 0) {
+                    id = (preferredId != null ? preferredId : "img" + (binaries.size() + 1))
+                            + (r.contentType.endsWith("png") ? ".png" : ".jpg");
+                    File f = new File(tmpDir, "fb2img_" + binaries.size() + ".bin");
+                    try (OutputStream os = new FileOutputStream(f)) {
+                        os.write(r.bytes);
+                    }
+                    binaries.add(new String[]{id, r.contentType, f.getAbsolutePath()});
+                    if (progress != null) progress.onImage(binaries.size());
+                } else {
+                    imageFailures++;
+                }
+            }
+        } catch (Throwable t) { // в т.ч. OutOfMemoryError на огромной картинке
+            imageFailures++;
+            id = null;
+        }
+        imageIds.put(url, id);
         return id;
     }
 
     // ---------- HTML -> FB2 ----------
 
     private static final Pattern TAG = Pattern.compile("<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|<!--[\\s\\S]*?-->");
-    private static final Pattern SRC = Pattern.compile("src\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SRC = Pattern.compile("(?:data-src|data-original|src)\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
 
     private static String inlineFb2(String tag) {
         switch (tag) {

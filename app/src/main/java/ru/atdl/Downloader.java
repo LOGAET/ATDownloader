@@ -268,25 +268,73 @@ final class Downloader {
         return r;
     }
 
-    /** Скачивает картинку и приводит её к JPEG/PNG (FB2 понимает только их). */
+    private static final int MAX_IMAGE_SIDE = 1600;
+    private static final int MAX_IMAGE_DOWNLOAD = 20 * 1024 * 1024;
+
+    /**
+     * Скачивает картинку и приводит её к JPEG/PNG (FB2 понимает только их).
+     * Большие картинки уменьшаются до 1600px по большей стороне, чтобы не кончалась память
+     * и книга не раздувалась.
+     */
     Resp image(String url) throws IOException {
-        Resp r = request(absolute(url), BASE + "/", false);
-        if (r.code >= 400) throw new IOException("HTTP " + r.code);
-        String ct = r.contentType == null ? "" : r.contentType.toLowerCase();
-        if (ct.contains("jpeg") || ct.contains("jpg") || isJpeg(r.bytes)) {
-            r.contentType = "image/jpeg";
-        } else if (ct.contains("png") || isPng(r.bytes)) {
-            r.contentType = "image/png";
+        Resp r;
+        if (url.startsWith("data:")) {
+            int comma = url.indexOf(',');
+            if (comma < 0 || !url.substring(0, comma).contains("base64")) throw new IOException("data-URI без base64");
+            r = new Resp();
+            r.bytes = android.util.Base64.decode(url.substring(comma + 1), android.util.Base64.DEFAULT);
+            r.contentType = url.substring(5, comma).split(";")[0];
         } else {
-            Bitmap bmp = BitmapFactory.decodeByteArray(r.bytes, 0, r.bytes.length);
-            if (bmp == null) throw new IOException("Неизвестный формат картинки");
+            if (!url.startsWith("http")) throw new IOException("Странный адрес картинки");
+            r = request(url, BASE + "/", false);
+            if (r.code >= 400) throw new IOException("HTTP " + r.code);
+        }
+        if (r.bytes.length == 0) throw new IOException("Пустой ответ");
+
+        String ct = r.contentType == null ? "" : r.contentType.toLowerCase();
+        boolean jpeg = isJpeg(r.bytes);
+        boolean png = isPng(r.bytes);
+        if (!jpeg && !png && ct.contains("text")) throw new IOException("Вместо картинки пришла страница");
+
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(r.bytes, 0, r.bytes.length, bounds);
+        int w = bounds.outWidth, h = bounds.outHeight;
+        if (w <= 0 || h <= 0) throw new IOException("Не удалось прочитать картинку");
+
+        boolean small = Math.max(w, h) <= MAX_IMAGE_SIDE && r.bytes.length <= 700 * 1024;
+        if ((jpeg || png) && small) {
+            r.contentType = jpeg ? "image/jpeg" : "image/png";
+            return r;
+        }
+
+        // Перекодируем: уменьшаем через inSampleSize (декодирует сразу в меньшем размере — экономит память)
+        int sample = 1;
+        while (Math.max(w, h) / (sample * 2) >= MAX_IMAGE_SIDE) sample *= 2;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = sample;
+        o.inPreferredConfig = Bitmap.Config.RGB_565;
+        Bitmap bmp = BitmapFactory.decodeByteArray(r.bytes, 0, r.bytes.length, o);
+        r.bytes = null;
+        if (bmp == null) throw new IOException("Не удалось декодировать картинку");
+        try {
+            int bw = bmp.getWidth(), bh = bmp.getHeight();
+            if (Math.max(bw, bh) > MAX_IMAGE_SIDE) {
+                float k = (float) MAX_IMAGE_SIDE / Math.max(bw, bh);
+                Bitmap scaled = Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(bw * k)), Math.max(1, Math.round(bh * k)), true);
+                if (scaled != bmp) {
+                    bmp.recycle();
+                    bmp = scaled;
+                }
+            }
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.JPEG, 90, bos);
-            bmp.recycle();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 85, bos);
             r.bytes = bos.toByteArray();
             r.contentType = "image/jpeg";
+            return r;
+        } finally {
+            bmp.recycle();
         }
-        return r;
     }
 
     private static boolean isJpeg(byte[] b) {
@@ -300,7 +348,7 @@ final class Downloader {
     private Resp request(String url, String referer, boolean xhr) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(20000);
-        c.setReadTimeout(30000);
+        c.setReadTimeout(20000);
         c.setInstanceFollowRedirects(true);
         c.setRequestProperty("User-Agent", userAgent);
         c.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.5");
@@ -320,19 +368,22 @@ final class Downloader {
             r.readerSecret = c.getHeaderField("Reader-Secret");
             InputStream in = r.code >= 400 ? c.getErrorStream() : c.getInputStream();
             if (in != null && "gzip".equalsIgnoreCase(c.getContentEncoding())) in = new GZIPInputStream(in);
-            r.bytes = in == null ? new byte[0] : readAll(in);
+            r.bytes = in == null ? new byte[0] : readAll(in, MAX_IMAGE_DOWNLOAD);
             return r;
         } finally {
             c.disconnect();
         }
     }
 
-    private static byte[] readAll(InputStream in) throws IOException {
+    private static byte[] readAll(InputStream in, int limit) throws IOException {
         try (InputStream is = in) {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[16384];
             int n;
-            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+            while ((n = is.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > limit) throw new IOException("Слишком большой ответ");
+            }
             return bos.toByteArray();
         }
     }

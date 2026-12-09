@@ -26,8 +26,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.BufferedWriter;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
@@ -205,23 +208,36 @@ public class MainActivity extends Activity {
                 for (Downloader.Chapter ch : book.chapters) if (ch.html == null) bad++;
                 if (bad > 0) ui("Недоступно глав: " + bad + " (не куплены или нужен вход)");
 
-                ui("Собираю FB2…");
+                ui(withImages ? "Собираю FB2 и качаю картинки…" : "Собираю FB2…");
+                final String[] lastImgErr = {null};
+                final int[] errCount = {0};
                 Fb2Writer w = new Fb2Writer(url -> {
                     try {
                         return dl.image(url);
-                    } catch (Exception e) {
-                        ui("Картинка пропущена: " + e.getMessage());
+                    } catch (Throwable e) { // включая OutOfMemoryError — не роняем приложение
+                        errCount[0]++;
+                        String msg = e instanceof OutOfMemoryError ? "не хватило памяти" : e.getMessage();
+                        if (errCount[0] <= 3) ui("Картинка пропущена (" + msg + "): " + shortUrl(url));
+                        lastImgErr[0] = msg;
                         return null;
                     }
-                }, withImages);
-                String fb2 = w.build(book);
+                }, withImages, getCacheDir(), n -> {
+                    if (n % 5 == 0) ui("Картинок загружено: " + n);
+                });
                 String name = fileName(book) + ".fb2";
-                Uri uri = save(name, fb2.getBytes(StandardCharsets.UTF_8));
+                Uri uri = save(name, w, book);
                 lastFile = uri;
+                if (withImages) {
+                    ui("Картинок в книге: " + w.imageCount()
+                            + (w.imageFailures() > 0 ? ", пропущено: " + w.imageFailures() : ""));
+                }
                 ui("Готово: Загрузки/AuthorToday/" + name);
                 runOnUiThread(() -> openBtn.setEnabled(true));
-            } catch (Exception e) {
-                ui("Ошибка: " + e.getMessage());
+            } catch (Throwable e) {
+                String msg = e instanceof OutOfMemoryError
+                        ? "не хватило памяти. Попробуйте снять галочку «Обложка и иллюстрации»."
+                        : e.getMessage();
+                ui("Ошибка: " + msg);
             } finally {
                 runOnUiThread(() -> {
                     current = null;
@@ -238,7 +254,13 @@ public class MainActivity extends Activity {
         return n;
     }
 
-    private Uri save(String name, byte[] data) throws Exception {
+    private static String shortUrl(String url) {
+        if (url.startsWith("data:")) return "встроенная картинка";
+        return url.length() > 80 ? url.substring(0, 80) + "…" : url;
+    }
+
+    /** Пишет книгу прямо в файл в «Загрузках»; при ошибке недописанный файл удаляется. */
+    private Uri save(String name, Fb2Writer fb2, Downloader.Book book) throws Exception {
         String mime = "application/x-fictionbook+xml";
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues v = new ContentValues();
@@ -248,20 +270,33 @@ public class MainActivity extends Activity {
             v.put(MediaStore.Downloads.IS_PENDING, 1);
             Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
             if (uri == null) throw new Exception("Не удалось создать файл в Загрузках");
-            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
-                os.write(data);
+            try {
+                try (OutputStream os = getContentResolver().openOutputStream(uri);
+                     Writer wr = new BufferedWriter(new OutputStreamWriter(os, StandardCharsets.UTF_8), 65536)) {
+                    fb2.write(book, wr);
+                }
+                v.clear();
+                v.put(MediaStore.Downloads.IS_PENDING, 0);
+                getContentResolver().update(uri, v, null, null);
+                return uri;
+            } catch (Throwable t) {
+                try {
+                    getContentResolver().delete(uri, null, null);
+                } catch (Exception ignored) {
+                }
+                throw t;
             }
-            v.clear();
-            v.put(MediaStore.Downloads.IS_PENDING, 0);
-            getContentResolver().update(uri, v, null, null);
-            return uri;
         } else {
             File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AuthorToday");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             File f = new File(dir, name);
-            try (FileOutputStream os = new FileOutputStream(f)) {
-                os.write(data);
+            try (Writer wr = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8), 65536)) {
+                fb2.write(book, wr);
+            } catch (Throwable t) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+                throw t;
             }
             return null; // на старых Android открываем через файловый менеджер
         }
