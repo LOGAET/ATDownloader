@@ -4,7 +4,7 @@ image: eclipse-temurin:17-jdk
 variables:
   ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
-  CMDLINE_TOOLS: "commandlinetools-linux-11076708_latest.zip"
+  CMDLINE_TOOLS: "commandlinetools-linux-17093898_latest.zip"
 
 cache:
   key: android-sdk-35
