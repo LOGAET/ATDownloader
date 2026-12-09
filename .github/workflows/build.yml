@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write   # чтобы выложить APK в Releases
 
 jobs:
   build:
@@ -18,7 +22,21 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk AT-Zagruzchik.apk
       - uses: actions/upload-artifact@v4
         with:
           name: AuthorTodayDownloader-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: AT-Zagruzchik.apk
+      # Публикуем APK в Releases под постоянным тегом "latest":
+      # ссылка https://github.com/<владелец>/<репо>/releases/latest всегда ведёт на свежую сборку.
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -o "versionName '[^']*'" app/build.gradle | cut -d"'" -f2)
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest AT-Zagruzchik.apk \
+            --title "AT Загрузчик $VERSION (сборка ${{ github.run_number }})" \
+            --notes "Последняя сборка из ветки main: ${{ github.sha }}. Скачайте AT-Zagruzchik.apk и установите поверх старой версии — книги сохранятся." \
+            --target "${{ github.sha }}" \
+            --latest
