@@ -53,6 +53,9 @@ final class Downloader {
         String coverThumbUrl;  // маленькая обложка для списка книг
         String status = "";    // «Завершена» / «В процессе» / «Заморожена»
         String userId = "";
+        long seriesId;         // цикл, в который входит книга (0 — не входит)
+        String seriesName = "";
+        int seriesNum;         // номер книги в цикле (0 — не указан)
         int newChapters;  // сколько глав скачано в этот раз
         final List<Chapter> chapters = new ArrayList<>();
     }
@@ -70,8 +73,33 @@ final class Downloader {
         cancelled = true;
     }
 
+    /** Книга цикла на странице /work/series/{id}. */
+    static final class SeriesEntry {
+        int num;          // номер в цикле
+        long workId;
+        boolean audiobook;
+        String title = "";
+        String author = "";
+        String coverUrl;
+    }
+
+    static final class Series {
+        long id;
+        String name = "";
+        final List<SeriesEntry> books = new ArrayList<>();      // текстовые книги по порядку
+        final List<SeriesEntry> audiobooks = new ArrayList<>(); // аудиокниги — их не качаем
+    }
+
+    /** Номер цикла из ссылки author.today/work/series/123 (иначе -1). */
+    static long parseSeriesId(String input) {
+        if (input == null) return -1;
+        Matcher m = Pattern.compile("work/series/(\\d+)").matcher(input);
+        return m.find() ? Long.parseLong(m.group(1)) : -1;
+    }
+
     static long parseWorkId(String input) {
         if (input == null) return -1;
+        if (parseSeriesId(input) > 0) return -1; // ссылка на цикл, а не на книгу
         Matcher m = Pattern.compile("(?:work|reader|audiobook)/(\\d+)").matcher(input);
         if (m.find()) return Long.parseLong(m.group(1));
         m = Pattern.compile("^\\s*(\\d+)\\s*$").matcher(input);
@@ -149,6 +177,85 @@ final class Downloader {
         }
         l.onProgress(toLoad.size(), toLoad.size(), toLoad.isEmpty() ? "Новых глав нет" : "Главы загружены");
         return book;
+    }
+
+    /** Только сведения о книге (название, автор, цикл) — без глав. */
+    Book info(long workId) throws Exception {
+        Book book = new Book();
+        book.workId = workId;
+        parseMeta(get(BASE + "/work/" + workId, null, false).body, book);
+        return book;
+    }
+
+    /**
+     * Список книг цикла. На странице цикла не больше 30 книг, дальше ?page=2, ?page=3…
+     * Проходим страницы, пока есть ссылка на следующую.
+     */
+    Series series(long seriesId, Listener l) throws Exception {
+        Series s = new Series();
+        s.id = seriesId;
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (int page = 1; page <= 100; page++) {
+            if (cancelled) throw new IOException("Отменено");
+            if (l != null) l.onProgress(0, 0, page == 1 ? "Получаю список книг цикла…" : "Список книг цикла, страница " + page + "…");
+            String url = BASE + "/work/series/" + seriesId + (page > 1 ? "?page=" + page : "");
+            String html = get(url, page > 1 ? BASE + "/work/series/" + seriesId : null, false).body;
+            if (page == 1) s.name = parseSeriesName(html);
+            int added = 0;
+            for (SeriesEntry e : parseSeriesPage(html)) {
+                if (!seen.add(e.workId)) continue;
+                (e.audiobook ? s.audiobooks : s.books).add(e);
+                added++;
+            }
+            if (added == 0 || !html.contains("/work/series/" + seriesId + "?page=" + (page + 1) + "\"")) break;
+            Thread.sleep(300);
+        }
+        if (s.books.isEmpty() && s.audiobooks.isEmpty()) {
+            throw new IOException("Не нашёл книг на странице цикла. Возможно, цикл скрыт или сайт изменил вёрстку.");
+        }
+        return s;
+    }
+
+    static String parseSeriesName(String html) {
+        String h = Fb2Writer.htmlToPlain(firstGroup(html, "<h1[^>]*>([\\s\\S]*?)</h1>")).replaceAll("\\s+", " ").trim();
+        Matcher m = Pattern.compile("^Цикл\\s*«(.*)»$").matcher(h);
+        if (m.find()) h = m.group(1).trim();
+        return h;
+    }
+
+    /**
+     * Книги со страницы цикла. Разметка для телефона и для компьютера разная, общее у них —
+     * плашка с номером (label-row-index) и сразу за ней ссылка на книгу или аудиокнигу.
+     */
+    static List<SeriesEntry> parseSeriesPage(String html) {
+        List<SeriesEntry> list = new ArrayList<>();
+        Matcher m = Pattern.compile("label-row-index\">\\s*(\\d+)\\s*</span>(?:\\s|&nbsp;)*<a[^>]+href=\"/(work|audiobook)/(\\d+)\"[^>]*>([\\s\\S]*?)</a>").matcher(html);
+        int prevEnd = 0;
+        List<int[]> spans = new ArrayList<>();
+        while (m.find()) {
+            SeriesEntry e = new SeriesEntry();
+            e.num = Integer.parseInt(m.group(1));
+            e.audiobook = "audiobook".equals(m.group(2));
+            e.workId = Long.parseLong(m.group(3));
+            e.title = Fb2Writer.htmlToPlain(m.group(4)).replaceAll("\\s+", " ").trim();
+            // Обложка — последняя картинка между предыдущей книгой и этой
+            Matcher im = Pattern.compile("<img[^>]+src=\"([^\"]+)\"").matcher(html.substring(prevEnd, m.start()));
+            String cover = null;
+            while (im.find()) cover = im.group(1);
+            if (cover != null) e.coverUrl = absolute(Fb2Writer.decodeEntities(cover));
+            spans.add(new int[]{m.end()});
+            prevEnd = m.end();
+            list.add(e);
+        }
+        // Автор — первый блок book-author / work-author после ссылки на книгу
+        for (int i = 0; i < list.size(); i++) {
+            int from = spans.get(i)[0];
+            int to = i + 1 < spans.size() ? spans.get(i + 1)[0] : html.length();
+            String chunk = html.substring(from, Math.min(to, from + 4000));
+            String a = firstGroup(chunk, "class=\"(?:book|work)-author[^\"]*\"[^>]*>([\\s\\S]*?)</div>");
+            list.get(i).author = Fb2Writer.htmlToPlain(a).replaceAll("\\s+", " ").trim();
+        }
+        return list;
     }
 
     private void loadChapter(Book book, Chapter ch) throws Exception {
@@ -229,6 +336,14 @@ final class Downloader {
         else if (st.contains("весь текст") || st.contains("заверш")) b.status = "Завершена";
         else if (st.contains("в процессе")) b.status = "В процессе";
         else b.status = "";
+
+        // Цикл: <span>Цикл: </span><a href="/work/series/1">Название</a><span>&nbsp;#2</span>
+        Matcher sm = Pattern.compile("Цикл:\\s*</span>\\s*<a[^>]+href=\"/work/series/(\\d+)\"[^>]*>([\\s\\S]*?)</a>(?:\\s*<span>(?:\\s|&nbsp;)*#(\\d+))?").matcher(html);
+        if (sm.find()) {
+            b.seriesId = Long.parseLong(sm.group(1));
+            b.seriesName = Fb2Writer.htmlToPlain(sm.group(2)).replaceAll("\\s+", " ").trim();
+            b.seriesNum = sm.group(3) != null ? Integer.parseInt(sm.group(3)) : 0;
+        }
     }
 
     private static String metaContent(String html, String prop) {

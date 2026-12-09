@@ -4,6 +4,8 @@ import android.content.Context;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -14,13 +16,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * Локальная библиотека: для каждой книги храним уже скачанные главы (расшифрованный HTML),
  * картинки и сведения о сохранённом FB2. Благодаря этому при обновлении качаются только новые главы.
  *
  * files/books/{workId}/meta.json
- * files/books/{workId}/chapters/{chapterId}.html
+ * files/books/{workId}/chapters/{chapterId}.html.gz  (с версии 1.7; старые .html читаются как раньше)
  * files/books/{workId}/img/…
  */
 final class BookStore {
@@ -73,16 +77,40 @@ final class BookStore {
 
     // ---------- главы ----------
 
+    /**
+     * Файл главы. Главы хранятся сжатыми (gzip, текст ужимается в 3–5 раз);
+     * главы, скачанные до версии 1.7, лежат несжатыми .html — их тоже находим.
+     */
     File chapterFile(long chapterId) {
-        return new File(dir, "chapters/" + chapterId + ".html");
+        File gz = new File(dir, "chapters/" + chapterId + ".html.gz");
+        if (gz.exists()) return gz;
+        File plain = new File(dir, "chapters/" + chapterId + ".html");
+        return plain.exists() ? plain : gz;
     }
 
     void writeChapter(long chapterId, String html) throws IOException {
-        File tmp = new File(dir, "chapters/" + chapterId + ".tmp");
-        try (OutputStream os = new FileOutputStream(tmp)) {
+        File tmp = new File(dir, "chapters/" + chapterId + "." + System.nanoTime() + ".tmp");
+        try (OutputStream os = new GZIPOutputStream(new FileOutputStream(tmp), 16384)) {
             os.write(html.getBytes(StandardCharsets.UTF_8));
         }
-        if (!tmp.renameTo(chapterFile(chapterId))) throw new IOException("Не удалось сохранить главу");
+        File gz = new File(dir, "chapters/" + chapterId + ".html.gz");
+        if (!tmp.renameTo(gz)) throw new IOException("Не удалось сохранить главу");
+        //noinspection ResultOfMethodCallIgnored
+        new File(dir, "chapters/" + chapterId + ".html").delete(); // старая несжатая копия, если была
+    }
+
+    /** Сжимает главы, сохранённые до версии 1.7. Безопасно прерывать: каждая глава — отдельно. */
+    void compressOldChapters() {
+        File[] files = new File(dir, "chapters").listFiles((d, n) -> n.endsWith(".html"));
+        if (files == null) return;
+        for (File f : files) {
+            try {
+                long id = Long.parseLong(f.getName().substring(0, f.getName().length() - 5));
+                writeChapter(id, readText(f));
+            } catch (Exception ignored) {
+                // глава останется несжатой — читается так же
+            }
+        }
     }
 
     File imagesDir() {
@@ -133,6 +161,40 @@ final class BookStore {
         return meta.optInt("lastNew", 0);
     }
 
+    // ---------- цикл ----------
+
+    long seriesId() {
+        return meta.optLong("seriesId", 0);
+    }
+
+    String seriesName() {
+        return meta.optString("seriesName", "");
+    }
+
+    int seriesNum() {
+        return meta.optInt("seriesNum", 0);
+    }
+
+    /** Сведения о цикле уже известны (книги до версии 1.7 их не хранили). */
+    boolean seriesChecked() {
+        return meta.optBoolean("seriesChecked", false);
+    }
+
+    /** Дописывает в meta.json только сведения о цикле, остальное не трогает. */
+    void saveSeries(Downloader.Book b) throws Exception {
+        File m = new File(dir, "meta.json");
+        if (m.exists()) meta = new JSONObject(readText(m)); // свежая копия, чтобы не затереть чужие правки
+        putSeries(b);
+        writeMeta();
+    }
+
+    private void putSeries(Downloader.Book b) throws Exception {
+        meta.put("seriesId", b.seriesId);
+        meta.put("seriesName", b.seriesName);
+        meta.put("seriesNum", b.seriesNum);
+        meta.put("seriesChecked", true);
+    }
+
     File coverThumb() {
         return new File(dir, "cover_thumb.jpg");
     }
@@ -150,7 +212,12 @@ final class BookStore {
         meta.put("chapters", b.chapters.size());
         meta.put("missing", missing);
         meta.put("updatedAt", System.currentTimeMillis());
-        File tmp = new File(dir, "meta.tmp");
+        putSeries(b);
+        writeMeta();
+    }
+
+    private void writeMeta() throws Exception {
+        File tmp = new File(dir, "meta." + System.nanoTime() + ".tmp"); // своё имя у каждого писателя
         try (OutputStream os = new FileOutputStream(tmp)) {
             os.write(meta.toString().getBytes(StandardCharsets.UTF_8));
         }
@@ -168,12 +235,24 @@ final class BookStore {
         f.delete();
     }
 
+    /** Читает текстовый файл; сжатый gzip распознаётся по сигнатуре и распаковывается. */
     static String readText(File f) throws IOException {
+        byte[] data;
         try (InputStream in = new FileInputStream(f)) {
-            byte[] data = new byte[(int) f.length()];
+            data = new byte[(int) f.length()];
             int off = 0, n;
             while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
-            return new String(data, 0, off, StandardCharsets.UTF_8);
+            if (off < data.length) data = java.util.Arrays.copyOf(data, off);
         }
+        if (data.length > 2 && (data[0] & 0xFF) == 0x1F && (data[1] & 0xFF) == 0x8B) {
+            try (InputStream gz = new GZIPInputStream(new ByteArrayInputStream(data), 16384)) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream(data.length * 4);
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = gz.read(buf)) > 0) bos.write(buf, 0, n);
+                return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            }
+        }
+        return new String(data, StandardCharsets.UTF_8);
     }
 }

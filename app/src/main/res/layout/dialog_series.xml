@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Выбор книг цикла для загрузки -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp"
+    android:paddingTop="24dp"
+    android:paddingBottom="16dp">
+
+    <ImageView
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:padding="10dp"
+        android:background="@drawable/bg_icon_tile"
+        android:backgroundTint="@color/amber_container"
+        android:src="@drawable/ic_series"
+        android:tint="@color/on_amber_container"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/seriesTitle"
+        style="@style/Text.Atdl.Headline"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="Цикл «Название»" />
+
+    <TextView
+        android:id="@+id/seriesSummary"
+        style="@style/Text.Atdl.Secondary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textSize="14sp"
+        android:text="68 книг · уже в «Моих книгах»: 5" />
+
+    <Button
+        android:id="@+id/seriesAll"
+        style="@style/Widget.Atdl.Button.Filled"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="Скачать все (68)" />
+
+    <Button
+        android:id="@+id/seriesNew"
+        style="@style/Widget.Atdl.Button.Tonal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Только новые (63)" />
+
+    <Button
+        android:id="@+id/seriesFrom"
+        style="@style/Widget.Atdl.Button.Tonal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Начиная с книги №…" />
+
+    <Button
+        android:id="@+id/seriesCancel"
+        style="@style/Widget.Atdl.Button.Text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginTop="8dp"
+        android:text="Отмена" />
+</LinearLayout>

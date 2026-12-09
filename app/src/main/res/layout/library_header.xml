@@ -6,43 +6,52 @@
     android:paddingTop="8dp"
     android:paddingBottom="12dp">
 
+    <TextView
+        android:id="@+id/summary"
+        style="@style/Text.Atdl.Title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="3 книги" />
+
+    <TextView
+        android:id="@+id/summarySize"
+        style="@style/Text.Atdl.Secondary"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="12,4 МБ в Загрузках/AuthorToday" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:layout_marginTop="12dp"
         android:orientation="horizontal">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/summary"
-                style="@style/Text.Atdl.Title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="3 книги" />
-
-            <TextView
-                android:id="@+id/summarySize"
-                style="@style/Text.Atdl.Secondary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="12,4 МБ в Загрузках/AuthorToday" />
-        </LinearLayout>
 
         <Button
             android:id="@+id/updateAll"
             style="@style/Widget.Atdl.Button.Small"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
             android:drawableStart="@drawable/ic_refresh"
             android:text="Обновить все" />
+
+        <Button
+            android:id="@+id/downloadMissing"
+            style="@style/Widget.Atdl.Button.Filled"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="40dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="16dp"
+            android:textSize="14sp"
+            android:drawablePadding="6dp"
+            android:drawableStart="@drawable/ic_download"
+            android:visibility="gone"
+            android:text="Докачать (3)" />
     </LinearLayout>
 
     <TextView
+        android:id="@+id/hint"
         style="@style/Text.Atdl.Caption"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

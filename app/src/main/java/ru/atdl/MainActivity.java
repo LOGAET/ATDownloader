@@ -5,45 +5,34 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
-import android.provider.MediaStore;
-import android.content.res.ColorStateList;
+import android.text.InputType;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.io.OutputStreamWriter;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
+import java.util.Set;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements DownloadService.Observer {
 
     private static final int REQ_LOGIN = 1;
+    private static final int REQ_LIBRARY = 3;
     private static final String MIME = "application/x-fictionbook+xml";
 
     private EditText urlEdit;
@@ -58,21 +47,22 @@ public class MainActivity extends Activity {
     private ImageView progressIcon;
     private TextView progressTitle;
     private TextView progressPercent;
+    private TextView progressJob;
     private TextView progressCaption;
     private ProgressBar progress;
     private Button downloadBtn;
-    private TextView libraryBtn;
+    private Button seriesBtn;
+    private Button progressSeriesBtn;
     private TextView librarySubtitle;
     private Button updateAllBtn;
     private Button openBtn;
     private CheckBox imagesBox;
     private CheckBox fullBox;
-    private int logLines;
 
-    private volatile Downloader current;
-    private volatile boolean cancelAll;
-    private volatile int failedBooks;
-    private String lastFile;
+    /** Идёт получение списка книг цикла (до запуска загрузки). */
+    private boolean fetching;
+    private int shownLogLines;
+    private int libraryCount;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -81,6 +71,19 @@ public class MainActivity extends Activity {
         refreshAuth();
         refreshLibraryButton();
         handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        DownloadService.setObserver(this); // сразу отрисует текущее состояние загрузки
+        refreshLibraryButton();
+    }
+
+    @Override
+    protected void onStop() {
+        DownloadService.setObserver(null);
+        super.onStop();
     }
 
     @Override
@@ -112,16 +115,18 @@ public class MainActivity extends Activity {
         authBtn = findViewById(R.id.authBtn);
         urlEdit = findViewById(R.id.urlEdit);
         downloadBtn = findViewById(R.id.downloadBtn);
+        seriesBtn = findViewById(R.id.seriesBtn);
         imagesBox = findViewById(R.id.imagesBox);
         fullBox = findViewById(R.id.fullBox);
         progressCard = findViewById(R.id.progressCard);
         progressIcon = findViewById(R.id.progressIcon);
         progressTitle = findViewById(R.id.progressTitle);
         progressPercent = findViewById(R.id.progressPercent);
+        progressJob = findViewById(R.id.progressJob);
         progressCaption = findViewById(R.id.progressCaption);
         progress = findViewById(R.id.progress);
         openBtn = findViewById(R.id.openBtn);
-        libraryBtn = findViewById(R.id.libraryBtn);
+        progressSeriesBtn = findViewById(R.id.progressSeriesBtn);
         librarySubtitle = findViewById(R.id.librarySubtitle);
         updateAllBtn = findViewById(R.id.updateAllBtn);
         log = findViewById(R.id.log);
@@ -152,15 +157,20 @@ public class MainActivity extends Activity {
             }
         });
         downloadBtn.setOnClickListener(v -> onDownloadClick());
+        seriesBtn.setOnClickListener(v -> onSeriesClick());
         urlEdit.setOnEditorActionListener((v, actionId, e) -> {
             if (actionId != EditorInfo.IME_ACTION_GO) return false;
-            if (current == null) onDownloadClick();
+            if (!DownloadService.isRunning()) onDownloadClick();
             return true;
         });
 
         findViewById(R.id.libraryCard).setOnClickListener(v -> showLibrary());
         updateAllBtn.setOnClickListener(v -> updateAll());
-        openBtn.setOnClickListener(v -> openFile(lastFile));
+        openBtn.setOnClickListener(v -> openFile(this, DownloadService.state.lastFile));
+        progressSeriesBtn.setOnClickListener(v -> {
+            long sid = DownloadService.state.seriesId;
+            if (sid > 0) fetchSeries(sid);
+        });
         findViewById(R.id.logHeader).setOnClickListener(v -> toggleLog());
 
         findViewById(R.id.content).requestFocus();
@@ -186,60 +196,30 @@ public class MainActivity extends Activity {
     private void refreshLibraryButton() {
         List<BookStore> all = BookStore.all(this);
         int n = all.size();
+        libraryCount = n;
         long size = 0;
-        for (BookStore b : all) size += b.size();
-        libraryBtn.setText("Мои книги");
-        librarySubtitle.setText(n > 0
-                ? n + " " + plural(n, "книга", "книги", "книг") + (size > 0 ? " · " + LibraryActivity.formatSize(size) : "")
-                : "Пока пусто");
-        updateAllBtn.setEnabled(n > 0 && current == null);
+        Set<Long> series = new HashSet<>();
+        for (BookStore b : all) {
+            size += b.size();
+            if (b.seriesId() > 0) series.add(b.seriesId());
+        }
+        StringBuilder sub = new StringBuilder();
+        if (n == 0) {
+            sub.append("Пока пусто");
+        } else {
+            sub.append(n).append(' ').append(plural(n, "книга", "книги", "книг"));
+            if (!series.isEmpty()) sub.append(" · ").append(series.size()).append(' ')
+                    .append(plural(series.size(), "цикл", "цикла", "циклов"));
+            if (size > 0) sub.append(" · ").append(LibraryActivity.formatSize(size));
+        }
+        librarySubtitle.setText(sub);
+        updateAllBtn.setEnabled(n > 0 && !DownloadService.isRunning() && !fetching);
     }
 
     private void toggleLog() {
         boolean show = log.getVisibility() != View.VISIBLE;
         log.setVisibility(show ? View.VISIBLE : View.GONE);
         logChevron.animate().rotation(show ? 180f : 0f).setDuration(150).start();
-    }
-
-    // ---------- карточка прогресса ----------
-
-    private void showProgressStart(int books) {
-        progressCard.setVisibility(View.VISIBLE);
-        progressIcon.setImageResource(R.drawable.ic_download);
-        progressIcon.setImageTintList(color(R.color.brand_amber));
-        progressTitle.setText(books > 1 ? "Обновляю книги…" : "Загрузка…");
-        progressPercent.setVisibility(View.VISIBLE);
-        progressPercent.setText("0%");
-        progressCaption.setText("Подготовка…");
-        progress.setProgress(0);
-        openBtn.setVisibility(View.GONE);
-        openBtn.setEnabled(false);
-        downloadBtn.setText("Отмена");
-        downloadBtn.setBackgroundResource(R.drawable.btn_tonal);
-        downloadBtn.setTextColor(color(R.color.btn_tonal_text));
-    }
-
-    private void showProgressEnd(int books, int updated) {
-        downloadBtn.setText("Скачать FB2");
-        downloadBtn.setBackgroundResource(R.drawable.btn_filled);
-        downloadBtn.setTextColor(color(R.color.btn_filled_text));
-        if (cancelAll) {
-            progressIcon.setImageResource(R.drawable.ic_close);
-            progressIcon.setImageTintList(color(R.color.text_secondary));
-            progressTitle.setText("Загрузка отменена");
-            progressPercent.setVisibility(View.GONE);
-        } else if (failedBooks >= books) {
-            progressIcon.setImageResource(R.drawable.ic_error);
-            progressIcon.setImageTintList(color(R.color.error));
-            progressTitle.setText("Не удалось скачать");
-            progressPercent.setVisibility(View.GONE);
-        } else {
-            progressIcon.setImageResource(R.drawable.ic_check_circle);
-            progressIcon.setImageTintList(color(R.color.status_done));
-            progressTitle.setText(books > 1 ? "Обновлено книг: " + updated + " из " + books : "Готово");
-            progress.setProgress(100);
-            progressPercent.setText("100%");
-        }
     }
 
     private void pasteCookieDialog() {
@@ -288,9 +268,8 @@ public class MainActivity extends Activity {
             if (resultCode == RESULT_OK && data != null) {
                 long[] ids = data.getLongArrayExtra(LibraryActivity.EXTRA_IDS);
                 if (ids != null && ids.length > 0) {
-                    List<Long> list = new ArrayList<>();
-                    for (long id : ids) list.add(id);
-                    startJobs(list, data.getBooleanExtra(LibraryActivity.EXTRA_FULL, false));
+                    startJobs(ids, data.getBooleanExtra(LibraryActivity.EXTRA_FULL, false),
+                            data.getStringExtra(LibraryActivity.EXTRA_LABEL));
                 }
             }
         }
@@ -298,36 +277,214 @@ public class MainActivity extends Activity {
 
     // ================= библиотека =================
 
-    private static final int REQ_LIBRARY = 3;
-
     private void showLibrary() {
         startActivityForResult(new Intent(this, LibraryActivity.class), REQ_LIBRARY);
     }
 
     private void updateAll() {
-        List<Long> ids = new ArrayList<>();
-        for (BookStore b : BookStore.all(this)) ids.add(b.workId);
-        if (!ids.isEmpty()) startJobs(ids, false);
+        List<BookStore> all = BookStore.all(this);
+        long[] ids = new long[all.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = all.get(i).workId;
+        if (ids.length > 0) startJobs(ids, false, "Обновление «Моих книг»");
     }
 
     // ================= загрузка =================
 
     private void onDownloadClick() {
-        if (current != null) {
-            cancelAll = true;
-            current.cancel();
+        if (DownloadService.isRunning()) {
+            DownloadService.cancel(this);
             return;
         }
-        long id = Downloader.parseWorkId(Downloader.extractUrl(urlEdit.getText().toString()));
+        if (fetching) return;
+        String url = Downloader.extractUrl(urlEdit.getText().toString());
+        long seriesId = Downloader.parseSeriesId(url);
+        if (seriesId > 0) {
+            fetchSeries(seriesId);
+            return;
+        }
+        long id = Downloader.parseWorkId(url);
         if (id <= 0) {
-            Toast.makeText(this, "Нужна ссылка вида https://author.today/work/123456", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Нужна ссылка на книгу (author.today/work/123456) или на цикл (author.today/work/series/123)", Toast.LENGTH_LONG).show();
             return;
         }
-        startJobs(Collections.singletonList(id), fullBox.isChecked());
+        startJobs(new long[]{id}, fullBox.isChecked(), null);
     }
 
-    private void startJobs(List<Long> ids, boolean full) {
-        if (current != null) {
+    /** «Скачать весь цикл»: по ссылке на цикл — сразу, по ссылке на книгу — сначала узнаём её цикл. */
+    private void onSeriesClick() {
+        if (DownloadService.isRunning() || fetching) {
+            Toast.makeText(this, "Дождитесь окончания текущей загрузки", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String url = Downloader.extractUrl(urlEdit.getText().toString());
+        long seriesId = Downloader.parseSeriesId(url);
+        if (seriesId > 0) {
+            fetchSeries(seriesId);
+            return;
+        }
+        long workId = Downloader.parseWorkId(url);
+        if (workId <= 0) {
+            Toast.makeText(this, "Вставьте ссылку на книгу из цикла или на сам цикл", Toast.LENGTH_LONG).show();
+            return;
+        }
+        showFetching("Ищу цикл этой книги…");
+        Downloader dl = new Downloader(Prefs.cookie(this), Prefs.userAgent(this));
+        new Thread(() -> {
+            try {
+                Downloader.Book b = dl.info(workId);
+                runOnUiThread(() -> {
+                    if (b.seriesId > 0) {
+                        fetchSeries(b.seriesId);
+                    } else {
+                        fetching = false;
+                        progressCard.setVisibility(View.GONE);
+                        refreshControls();
+                        Toast.makeText(this, "«" + b.title + "» не входит в цикл", Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> showFetchError(e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void fetchSeries(long seriesId) {
+        showFetching("Получаю список книг цикла…");
+        Downloader dl = new Downloader(Prefs.cookie(this), Prefs.userAgent(this));
+        new Thread(() -> {
+            try {
+                Downloader.Series s = dl.series(seriesId, (d, t, msg) -> runOnUiThread(() -> progressCaption.setText(msg)));
+                runOnUiThread(() -> {
+                    fetching = false;
+                    progressCard.setVisibility(View.GONE);
+                    refreshControls();
+                    DownloadService.setObserver(this); // вернуть карточку прошлой загрузки, если была
+                    askSeries(s);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> showFetchError(e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void showFetching(String caption) {
+        fetching = true;
+        progressCard.setVisibility(View.VISIBLE);
+        progressIcon.setImageResource(R.drawable.ic_series);
+        progressIcon.setImageTintList(color(R.color.brand_amber));
+        progressTitle.setText("Цикл");
+        progressPercent.setVisibility(View.GONE);
+        progressJob.setVisibility(View.GONE);
+        progressCaption.setText(caption);
+        progress.setIndeterminate(true);
+        openBtn.setVisibility(View.GONE);
+        progressSeriesBtn.setVisibility(View.GONE);
+        refreshControls();
+    }
+
+    private void showFetchError(String msg) {
+        fetching = false;
+        progress.setIndeterminate(false);
+        progress.setProgress(0);
+        progressIcon.setImageResource(R.drawable.ic_error);
+        progressIcon.setImageTintList(color(R.color.error));
+        progressTitle.setText("Не удалось получить цикл");
+        progressCaption.setText(msg);
+        refreshControls();
+    }
+
+    /** Диалог: скачать все книги цикла, только новые или начиная с номера. */
+    private void askSeries(Downloader.Series s) {
+        Set<Long> have = new HashSet<>();
+        for (BookStore b : BookStore.all(this)) have.add(b.workId);
+        List<Downloader.SeriesEntry> fresh = new ArrayList<>();
+        for (Downloader.SeriesEntry e : s.books) if (!have.contains(e.workId)) fresh.add(e);
+        int total = s.books.size();
+        int already = total - fresh.size();
+
+        View v = getLayoutInflater().inflate(R.layout.dialog_series, null);
+        ((TextView) v.findViewById(R.id.seriesTitle)).setText(s.name.isEmpty() ? "Цикл" : "Цикл «" + s.name + "»");
+        StringBuilder sum = new StringBuilder();
+        sum.append(total).append(' ').append(plural(total, "книга", "книги", "книг"));
+        if (already > 0) sum.append(" · уже в «Моих книгах»: ").append(already);
+        if (total == 0) {
+            sum.setLength(0);
+            sum.append("В цикле только аудиокниги (").append(s.audiobooks.size()).append(") — их нельзя скачать в FB2.");
+        } else if (!s.audiobooks.isEmpty()) {
+            sum.append("\nАудиокниги (").append(s.audiobooks.size()).append(") пропускаю — их нельзя скачать в FB2.");
+        }
+        if (total > 0) sum.append("\nКаждая книга сохранится отдельным FB2. Загрузка идёт в фоне — можно свернуть приложение.");
+        ((TextView) v.findViewById(R.id.seriesSummary)).setText(sum);
+
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(v).create();
+        String label = s.name.isEmpty() ? "Цикл" : "Цикл «" + s.name + "»";
+        Button all = v.findViewById(R.id.seriesAll);
+        Button onlyNew = v.findViewById(R.id.seriesNew);
+        Button from = v.findViewById(R.id.seriesFrom);
+        all.setText(already > 0 ? "Скачать и обновить все (" + total + ")" : "Скачать все (" + total + ")");
+        all.setEnabled(total > 0);
+        onlyNew.setText(fresh.isEmpty() ? "Новых книг нет — все уже скачаны" : "Только новые (" + fresh.size() + ")");
+        onlyNew.setEnabled(!fresh.isEmpty());
+        onlyNew.setVisibility(already > 0 ? View.VISIBLE : View.GONE);
+        from.setEnabled(total > 1);
+        all.setOnClickListener(b -> {
+            dlg.dismiss();
+            startJobs(ids(s.books), fullBox.isChecked(), label);
+        });
+        onlyNew.setOnClickListener(b -> {
+            dlg.dismiss();
+            startJobs(ids(fresh), fullBox.isChecked(), label);
+        });
+        from.setOnClickListener(b -> {
+            dlg.dismiss();
+            int suggest = fresh.isEmpty() ? s.books.get(0).num : fresh.get(0).num;
+            askStartNumber(s, suggest, label);
+        });
+        v.findViewById(R.id.seriesCancel).setOnClickListener(b -> dlg.dismiss());
+        dlg.show();
+    }
+
+    private void askStartNumber(Downloader.Series s, int suggest, String label) {
+        EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+        et.setText(String.valueOf(suggest));
+        et.setSelectAllOnFocus(true);
+        FrameLayout box = new FrameLayout(this);
+        int p = dp(24);
+        box.setPadding(p, dp(8), p, 0);
+        box.addView(et);
+        int last = s.books.get(s.books.size() - 1).num;
+        new AlertDialog.Builder(this)
+                .setTitle("С какой книги начать?")
+                .setMessage("Номер книги в цикле, от " + s.books.get(0).num + " до " + last + ".")
+                .setView(box)
+                .setPositiveButton("Скачать", (d, w) -> {
+                    int n;
+                    try {
+                        n = Integer.parseInt(et.getText().toString().trim());
+                    } catch (NumberFormatException e) {
+                        return;
+                    }
+                    List<Downloader.SeriesEntry> pick = new ArrayList<>();
+                    for (Downloader.SeriesEntry e : s.books) if (e.num >= n) pick.add(e);
+                    if (pick.isEmpty()) {
+                        Toast.makeText(this, "В цикле нет книг с номером " + n + " и дальше", Toast.LENGTH_LONG).show();
+                    } else {
+                        startJobs(ids(pick), fullBox.isChecked(), label);
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private static long[] ids(List<Downloader.SeriesEntry> list) {
+        long[] r = new long[list.size()];
+        for (int i = 0; i < r.length; i++) r[i] = list.get(i).workId;
+        return r;
+    }
+
+    private void startJobs(long[] ids, boolean full, String label) {
+        if (DownloadService.isRunning() || fetching) {
             Toast.makeText(this, "Дождитесь окончания текущей загрузки", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -336,233 +493,102 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 2);
             return;
         }
-        final boolean withImages = imagesBox.isChecked();
-        final String cookie = Prefs.cookie(this);
-        final String ua = Prefs.userAgent(this);
-        cancelAll = false;
-        failedBooks = 0;
-        current = new Downloader(cookie, ua); // занимаем «слот», чтобы не запустить вторую загрузку
-        updateAllBtn.setEnabled(false);
+        // Уведомление с прогрессом. Если запретить — загрузка всё равно пойдёт, просто без уведомления.
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
+        }
+        shownLogLines = 0;
         log.setText("");
-        logLines = 0;
-        logCount.setText("");
-        showProgressStart(ids.size());
-
-        new Thread(() -> {
-            int updated = 0;
-            try {
-                for (int i = 0; i < ids.size() && !cancelAll; i++) {
-                    if (ids.size() > 1) {
-                        final String head = "Книга " + (i + 1) + " из " + ids.size();
-                        runOnUiThread(() -> {
-                            progressTitle.setText(head);
-                            progress.setProgress(0);
-                            progressPercent.setText("0%");
-                        });
-                        ui("\n=== " + head + " ===");
-                    }
-                    Downloader dl = new Downloader(cookie, ua);
-                    current = dl;
-                    try {
-                        if (downloadOne(dl, ids.get(i), full, withImages)) updated++;
-                    } catch (Throwable e) {
-                        failedBooks++;
-                        String msg = e instanceof OutOfMemoryError
-                                ? "не хватило памяти. Попробуйте снять галочку «Обложка и иллюстрации»."
-                                : e.getMessage();
-                        ui("Ошибка: " + msg);
-                    }
-                }
-                if (ids.size() > 1) ui("\nОбновлено книг: " + updated + " из " + ids.size());
-            } finally {
-                final int done = updated;
-                runOnUiThread(() -> {
-                    current = null;
-                    showProgressEnd(ids.size(), done);
-                    refreshLibraryButton();
-                });
-            }
-        }).start();
+        DownloadService.start(this, ids, full, imagesBox.isChecked(), label);
     }
 
-    /** @return true, если файл книги записан (новые главы или первая загрузка). */
-    private boolean downloadOne(Downloader dl, long workId, boolean full, boolean withImages) throws Exception {
-        BookStore store = BookStore.open(this, workId);
-        boolean firstTime = store.fileName().isEmpty();
+    // ================= отображение состояния загрузки =================
 
-        Downloader.Book book = dl.download(workId, store, full, (done, total, msg) -> runOnUiThread(() -> {
-            if (total > 0) {
-                int pct = done * 100 / total;
-                progress.setProgress(pct);
-                progressPercent.setText(pct + "%");
-            }
-            appendLog(msg);
-        }));
-        if (!book.status.isEmpty()) ui("Статус: " + book.status);
-        saveThumb(dl, book, store);
-        int missing = 0;
-        for (Downloader.Chapter ch : book.chapters) if (ch.file == null) missing++;
-        if (missing > 0) ui("Недоступно глав: " + missing + " (не куплены или нужен вход)");
-
-        boolean fileGone = !firstTime && !fileExists(store.fileLocation());
-        if (!firstTime && !full && book.newChapters == 0 && !fileGone) {
-            store.saveInfo(book, store.fileName(), store.fileLocation(), store.size()); // статус/обложка могли смениться
-            ui("«" + book.title + "»: новых глав нет, файл не менялся.");
-            lastFile = store.fileLocation();
-            runOnUiThread(this::showOpenButton);
-            return false;
-        }
-        if (book.chapters.size() == missing) throw new Exception("Ни одной доступной главы — файл не создан.");
-
-        ui(withImages ? "Собираю FB2 и картинки…" : "Собираю FB2…");
-        final int[] errCount = {0};
-        Fb2Writer w = new Fb2Writer(url -> {
-            try {
-                return dl.image(url);
-            } catch (Throwable e) { // включая OutOfMemoryError — не роняем приложение
-                errCount[0]++;
-                String msg = e instanceof OutOfMemoryError ? "не хватило памяти" : e.getMessage();
-                if (errCount[0] <= 3) ui("Картинка пропущена (" + msg + "): " + shortUrl(url));
-                return null;
-            }
-        }, withImages, store.imagesDir(), n -> {
-            if (n % 5 == 0) ui("Картинок: " + n);
-        });
-
-        // Сначала пишем во временный файл: если что-то сломается, старая версия книги не пострадает
-        File tmp = new File(getCacheDir(), "book_" + workId + ".fb2");
-        try (Writer wr = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8), 65536)) {
-            w.write(book, wr);
-        } catch (Throwable t) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            throw t;
-        }
-
-        String name = firstTime ? fileName(book) + ".fb2" : store.fileName();
-        long size = tmp.length();
-        String location;
-        try {
-            location = publish(tmp, name, firstTime || fileGone ? null : store.fileLocation());
-        } finally {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-        }
-        store.saveInfo(book, name, location, size);
-        lastFile = location;
-
-        if (withImages && (w.imageCount() > 0 || w.imageFailures() > 0)) {
-            ui("Картинок в книге: " + w.imageCount() + (w.imageFailures() > 0 ? ", пропущено: " + w.imageFailures() : ""));
-        }
-        if (firstTime) ui("Готово: Загрузки/AuthorToday/" + name);
-        else ui("Обновлено (+" + book.newChapters + " гл.): Загрузки/AuthorToday/" + name);
-        runOnUiThread(this::showOpenButton);
-        return true;
-    }
-
-    /** Маленькая обложка для каталога «Мои книги» (качается даже без галочки иллюстраций). */
-    private void saveThumb(Downloader dl, Downloader.Book book, BookStore store) {
-        if (book.coverThumbUrl == null) return;
-        try {
-            Downloader.Resp r = dl.image(book.coverThumbUrl);
-            File tmp = new File(store.dir, "cover_thumb.tmp");
-            try (OutputStream os = new FileOutputStream(tmp)) {
-                os.write(r.bytes);
-            }
-            //noinspection ResultOfMethodCallIgnored
-            tmp.renameTo(store.coverThumb());
-        } catch (Throwable ignored) {
-            // без обложки в каталоге — не страшно
-        }
-    }
-
-    private static String fileName(Downloader.Book b) {
-        String n = (b.author.isEmpty() ? "" : b.author.split(",")[0].trim() + " - ") + (b.title.isEmpty() ? String.valueOf(b.workId) : b.title);
-        n = n.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
-        if (n.length() > 120) n = n.substring(0, 120);
-        return n;
-    }
-
-    private static String shortUrl(String url) {
-        if (url.startsWith("data:")) return "встроенная картинка";
-        return url.length() > 80 ? url.substring(0, 80) + "…" : url;
-    }
-
-    // ================= файлы =================
-
-    private boolean fileExists(String location) {
-        if (location == null) return false;
-        if (location.startsWith("content://")) {
-            try (InputStream in = getContentResolver().openInputStream(Uri.parse(location))) {
-                return in != null;
-            } catch (Exception e) {
-                return false;
-            }
-        }
-        return new File(location).exists();
-    }
-
-    /**
-     * Копирует готовый FB2 в «Загрузки/AuthorToday». Если книга уже сохранялась — перезаписывает
-     * тот же файл; если его удалили или доступа нет — создаёт новый.
-     * @return content:// (Android 10+) или путь к файлу
-     */
-    private String publish(File src, String name, String existing) throws Exception {
-        if (Build.VERSION.SDK_INT >= 29) {
-            if (existing != null && existing.startsWith("content://")) {
-                Uri uri = Uri.parse(existing);
-                try (OutputStream os = getContentResolver().openOutputStream(uri, "wt")) {
-                    if (os == null) throw new Exception("нет доступа");
-                    copy(src, os);
-                    return existing;
-                } catch (Exception e) {
-                    ui("Старый файл недоступен (" + e.getMessage() + "), создаю новый");
-                }
-            }
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
-            v.put(MediaStore.Downloads.MIME_TYPE, MIME);
-            v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/AuthorToday");
-            v.put(MediaStore.Downloads.IS_PENDING, 1);
-            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (uri == null) throw new Exception("Не удалось создать файл в Загрузках");
-            try {
-                try (OutputStream os = getContentResolver().openOutputStream(uri)) {
-                    copy(src, os);
-                }
-                v.clear();
-                v.put(MediaStore.Downloads.IS_PENDING, 0);
-                getContentResolver().update(uri, v, null, null);
-                return uri.toString();
-            } catch (Throwable t) {
-                try {
-                    getContentResolver().delete(uri, null, null);
-                } catch (Exception ignored) {
-                }
-                throw t;
-            }
+    @Override
+    public void onState(DownloadService.State s, String line) {
+        if (fetching) return; // карточка занята получением списка цикла
+        if (line != null) {
+            appendLog(s, line);
         } else {
-            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AuthorToday");
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-            File f = existing != null && !existing.startsWith("content://") ? new File(existing) : new File(dir, name);
-            try (OutputStream os = new FileOutputStream(f)) {
-                copy(src, os);
-            }
-            return f.getAbsolutePath();
+            log.setText(String.join("\n", s.log));
+            if (!s.log.isEmpty()) log.append("\n");
+            shownLogLines = s.log.size();
         }
+        logCount.setText(s.logTotal == 0 ? "" : s.logTotal + " " + plural(s.logTotal, "запись", "записи", "записей"));
+
+        if (!s.running && s.result == DownloadService.RESULT_NONE) {
+            progressCard.setVisibility(View.GONE);
+            refreshControls();
+            return;
+        }
+        progressCard.setVisibility(View.VISIBLE);
+        progress.setIndeterminate(false);
+        progress.setProgress(s.percent);
+        progressCaption.setText(s.caption);
+        String job = s.label;
+        if (s.books == 1 && !s.bookTitle.isEmpty()) job = "«" + s.bookTitle + "»";
+        progressJob.setText(job);
+        progressJob.setVisibility(job.isEmpty() ? View.GONE : View.VISIBLE);
+
+        if (s.running) {
+            progressIcon.setImageResource(R.drawable.ic_download);
+            progressIcon.setImageTintList(color(R.color.brand_amber));
+            progressTitle.setText(s.books > 1 ? "Книга " + (s.bookIndex + 1) + " из " + s.books : "Загрузка…");
+            progressPercent.setVisibility(View.VISIBLE);
+            progressPercent.setText(s.percent + "%");
+        } else if (s.result == DownloadService.RESULT_CANCELLED) {
+            progressIcon.setImageResource(R.drawable.ic_close);
+            progressIcon.setImageTintList(color(R.color.text_secondary));
+            progressTitle.setText("Загрузка отменена");
+            progressPercent.setVisibility(View.GONE);
+        } else if (s.result == DownloadService.RESULT_FAILED) {
+            progressIcon.setImageResource(R.drawable.ic_error);
+            progressIcon.setImageTintList(color(R.color.error));
+            progressTitle.setText("Не удалось скачать");
+            progressPercent.setVisibility(View.GONE);
+        } else {
+            progressIcon.setImageResource(R.drawable.ic_check_circle);
+            progressIcon.setImageTintList(color(R.color.status_done));
+            progressTitle.setText(s.books > 1 ? "Обновлено книг: " + s.updated + " из " + s.books : "Готово");
+            progressPercent.setVisibility(View.VISIBLE);
+            progressPercent.setText("100%");
+        }
+        boolean hasFile = !s.running && s.books == 1 && s.lastFile != null;
+        openBtn.setVisibility(hasFile ? View.VISIBLE : View.GONE);
+        // После книги из цикла — предложить скачать весь цикл
+        boolean offerSeries = !s.running && s.books == 1 && s.seriesId > 0 && s.result == DownloadService.RESULT_OK;
+        progressSeriesBtn.setVisibility(offerSeries ? View.VISIBLE : View.GONE);
+        if (!s.running) refreshLibraryButton();
+        refreshControls();
     }
 
-    private static void copy(File src, OutputStream os) throws Exception {
-        try (InputStream in = new FileInputStream(src)) {
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+    private void appendLog(DownloadService.State s, String line) {
+        if (shownLogLines >= 600) { // журнал в памяти ограничен — перерисовываем целиком
+            log.setText(String.join("\n", s.log));
+            log.append("\n");
+            shownLogLines = s.log.size();
+            return;
         }
+        log.append(line + "\n");
+        shownLogLines++;
     }
 
-    private void openFile(String location) {
-        openFile(this, location);
+    /** Кнопки в зависимости от того, идёт ли загрузка. */
+    private void refreshControls() {
+        boolean running = DownloadService.isRunning();
+        if (running) {
+            downloadBtn.setText("Отмена");
+            downloadBtn.setBackgroundResource(R.drawable.btn_tonal);
+            downloadBtn.setTextColor(color(R.color.btn_tonal_text));
+        } else {
+            downloadBtn.setText("Скачать FB2");
+            downloadBtn.setBackgroundResource(R.drawable.btn_filled);
+            downloadBtn.setTextColor(color(R.color.btn_filled_text));
+        }
+        downloadBtn.setEnabled(!fetching);
+        seriesBtn.setEnabled(!running && !fetching);
+        updateAllBtn.setEnabled(!running && !fetching && libraryCount > 0);
     }
 
     static void openFile(Activity a, String location) {
@@ -581,25 +607,6 @@ public class MainActivity extends Activity {
     }
 
     // ================= мелочи =================
-
-    private void ui(String msg) {
-        runOnUiThread(() -> appendLog(msg));
-    }
-
-    private void appendLog(String msg) {
-        log.append(msg + "\n");
-        String line = msg.trim();
-        if (!line.isEmpty()) {
-            progressCaption.setText(line.replace("=== ", "").replace(" ===", ""));
-            logLines++;
-            logCount.setText(logLines + " " + plural(logLines, "запись", "записи", "записей"));
-        }
-    }
-
-    private void showOpenButton() {
-        openBtn.setVisibility(View.VISIBLE);
-        openBtn.setEnabled(true);
-    }
 
     private void tintIcon(ImageView v, int bg, int fg) {
         v.setBackgroundTintList(color(bg));
