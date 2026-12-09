@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
 
     private EditText urlEdit;
     private TextView authStatus;
+    private Button authBtn;
     private TextView log;
     private ProgressBar progress;
     private Button downloadBtn;
@@ -97,17 +98,26 @@ public class MainActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root);
 
+        LinearLayout authRow = row();
+        authRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         authStatus = new TextView(this);
         authStatus.setTextSize(15);
-        root.addView(authStatus);
-
-        LinearLayout authRow = row();
-        authRow.addView(button("Войти", v -> startActivityForResult(new Intent(this, LoginActivity.class), REQ_LOGIN)), weight());
-        authRow.addView(button("Куки", v -> pasteCookieDialog()), weight());
-        authRow.addView(button("Выйти", v -> {
-            Prefs.logout(this);
-            refreshAuth();
-        }), weight());
+        authRow.addView(authStatus, weight());
+        authBtn = button("Войти", v -> {
+            if (Prefs.cookie(this).isEmpty()) {
+                startActivityForResult(new Intent(this, LoginActivity.class), REQ_LOGIN);
+            } else {
+                new AlertDialog.Builder(this)
+                        .setMessage("Выйти из аккаунта author.today в приложении?")
+                        .setPositiveButton("Выйти", (d, w) -> {
+                            Prefs.logout(this);
+                            refreshAuth();
+                        })
+                        .setNegativeButton("Отмена", null)
+                        .show();
+            }
+        });
+        authRow.addView(authBtn);
         root.addView(authRow);
 
         TextView label = new TextView(this);
@@ -168,11 +178,11 @@ public class MainActivity extends Activity {
     private void refreshAuth() {
         String c = Prefs.cookie(this);
         if (c.isEmpty()) {
-            authStatus.setText("Не авторизован: доступны только бесплатные книги.");
-        } else if (LoginActivity.looksLoggedIn(c)) {
-            authStatus.setText("Авторизован ✓");
+            authStatus.setText("Не авторизован: доступны только бесплатные главы");
+            authBtn.setText("Войти");
         } else {
-            authStatus.setText("Куки сохранены (вход не подтверждён).");
+            authStatus.setText(LoginActivity.looksLoggedIn(c) ? "Авторизован ✓" : "Вход сохранён");
+            authBtn.setText("Выйти");
         }
     }
 
@@ -196,6 +206,26 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Отмена", null)
                 .show();
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(android.view.Menu menu) {
+        menu.add(0, 1, 0, "Войти заново");
+        menu.add(0, 2, 0, "Ввести куки вручную");
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(android.view.MenuItem item) {
+        if (item.getItemId() == 1) {
+            startActivityForResult(new Intent(this, LoginActivity.class), REQ_LOGIN);
+            return true;
+        }
+        if (item.getItemId() == 2) {
+            pasteCookieDialog();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
     @Override
