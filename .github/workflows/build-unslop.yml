@@ -1,0 +1,42 @@
+name: Build APK (unslop)
+
+# Отдельная сборка экспериментальной ветки unslop (редизайн скиллом unslop).
+# Выкладывается в свой релиз с тегом "unslop" и не трогает основной релиз "latest".
+on:
+  push:
+    branches: [unslop]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk AT-Zagruzchik-unslop.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AuthorTodayDownloader-unslop-apk
+          path: AT-Zagruzchik-unslop.apk
+      - name: Publish to Releases (tag unslop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -o "versionName '[^']*'" app/build.gradle | cut -d"'" -f2)
+          gh release delete unslop --yes --cleanup-tag || true
+          gh release create unslop AT-Zagruzchik-unslop.apk \
+            --title "AT Загрузчик $VERSION (сборка ${{ github.run_number }})" \
+            --notes "Экспериментальный редизайн (скилл unslop) из ветки unslop: ${{ github.sha }}. Ставится поверх обычной версии — книги сохранятся; обычную можно вернуть поверх так же." \
+            --target "${{ github.sha }}" \
+            --latest=false
