@@ -7,6 +7,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -37,7 +38,8 @@ final class Downloader {
     static final class Chapter {
         long id;
         String title;
-        String html;      // расшифрованный HTML главы (null — глава недоступна)
+        String html;      // расшифрованный HTML главы, пока он в памяти
+        File file;        // сохранённая глава (null — глава недоступна)
         String error;
     }
 
@@ -48,6 +50,7 @@ final class Downloader {
         String annotation = "";
         String coverUrl;
         String userId = "";
+        int newChapters;  // сколько глав скачано в этот раз
         final List<Chapter> chapters = new ArrayList<>();
     }
 
@@ -80,8 +83,11 @@ final class Downloader {
         return m.find() ? m.group() : text.trim();
     }
 
-    Book download(String input, Listener l) throws Exception {
-        long workId = parseWorkId(input);
+    /**
+     * Загружает книгу. Главы, уже лежащие в store, повторно не качаются (если не full):
+     * так работает дозагрузка новых глав.
+     */
+    Book download(long workId, BookStore store, boolean full, Listener l) throws Exception {
         if (workId <= 0) throw new IOException("Не удалось найти номер книги в ссылке. Нужна ссылка вида https://author.today/work/123456");
 
         Book book = new Book();
@@ -105,23 +111,40 @@ final class Downloader {
         }
 
         int total = chapters.length();
+        List<Chapter> toLoad = new ArrayList<>();
         for (int i = 0; i < total; i++) {
-            if (cancelled) throw new IOException("Отменено");
             JSONObject c = chapters.getJSONObject(i);
             Chapter ch = new Chapter();
             ch.id = c.getLong("id");
-            ch.title = c.optString("title", "Глава " + (i + 1));
+            ch.title = c.optString("title", "");
             if (ch.title.isEmpty() || "null".equals(ch.title)) ch.title = "Глава " + (i + 1);
-            l.onProgress(i, total, "Глава " + (i + 1) + "/" + total + ": " + ch.title);
+            File f = store.chapterFile(ch.id);
+            if (!full && f.exists()) ch.file = f;
+            else toLoad.add(ch);
+            book.chapters.add(ch);
+        }
+        l.onProgress(0, toLoad.size(), "Глав всего: " + total + ", уже скачано: " + (total - toLoad.size())
+                + ", качаю: " + toLoad.size());
+
+        for (int i = 0; i < toLoad.size(); i++) {
+            if (cancelled) throw new IOException("Отменено");
+            Chapter ch = toLoad.get(i);
+            l.onProgress(i, toLoad.size(), "Глава " + (book.chapters.indexOf(ch) + 1) + "/" + total + ": " + ch.title);
             try {
                 loadChapter(book, ch);
+                if (ch.html != null) {
+                    store.writeChapter(ch.id, ch.html);
+                    ch.file = store.chapterFile(ch.id);
+                    ch.html = null;
+                    book.newChapters++;
+                }
             } catch (Exception e) {
                 ch.error = e.getMessage();
+                ch.html = null;
             }
-            book.chapters.add(ch);
             Thread.sleep(350); // не долбим сайт
         }
-        l.onProgress(total, total, "Главы загружены");
+        l.onProgress(toLoad.size(), toLoad.size(), toLoad.isEmpty() ? "Новых глав нет" : "Главы загружены");
         return book;
     }
 

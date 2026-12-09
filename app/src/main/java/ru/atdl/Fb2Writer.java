@@ -33,22 +33,21 @@ final class Fb2Writer {
 
     private final ImageLoader images;
     private final boolean withImages;
-    private final File tmpDir;
+    private final File cacheDir;
     private final Progress progress;
     private final Map<String, String> imageIds = new HashMap<>();   // url -> id (null = не удалось)
     private final List<String[]> binaries = new ArrayList<>();       // {id, type, path}
     private int imageFailures;
 
-    Fb2Writer(ImageLoader images, boolean withImages, File tmpDir, Progress progress) {
+    Fb2Writer(ImageLoader images, boolean withImages, File cacheDir, Progress progress) {
         this.images = images;
         this.withImages = withImages;
-        this.tmpDir = tmpDir;
+        this.cacheDir = cacheDir;
         this.progress = progress;
     }
 
     /** Пишет FB2 прямо в поток: книга не держится в памяти целиком, картинки лежат во временных файлах. */
     void write(Downloader.Book b, Writer w) throws IOException {
-        try {
             w.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
             w.write("<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\" xmlns:l=\"http://www.w3.org/1999/xlink\">\n");
             StringBuilder sb = new StringBuilder();
@@ -79,14 +78,15 @@ final class Fb2Writer {
 
             for (Downloader.Chapter ch : b.chapters) {
                 w.write("<section>\n<title><p>" + esc(ch.title) + "</p></title>\n");
-                if (ch.html == null) {
+                String html = ch.html;
+                if (html == null && ch.file != null && ch.file.exists()) html = BookStore.readText(ch.file);
+                if (html == null) {
                     w.write("<p><emphasis>[Глава недоступна" + (ch.error != null ? ": " + esc(ch.error) : "") + "]</emphasis></p>\n");
                 } else {
-                    String body = htmlToFb2(ch.html);
+                    String body = htmlToFb2(html);
                     w.write(body.isEmpty() ? "<empty-line/>" : body);
                 }
                 w.write("</section>\n");
-                ch.html = null; // освобождаем память по ходу
             }
             w.write("</body>\n");
 
@@ -97,12 +97,6 @@ final class Fb2Writer {
             }
             w.write("</FictionBook>\n");
             w.flush();
-        } finally {
-            for (String[] bin : binaries) {
-                //noinspection ResultOfMethodCallIgnored
-                new File(bin[2]).delete();
-            }
-        }
     }
 
     private static void writeBase64(File f, Writer w) throws IOException {
@@ -156,17 +150,28 @@ final class Fb2Writer {
         if (!url.startsWith("data:")) url = Downloader.absolute(url);
         if (imageIds.containsKey(url)) return imageIds.get(url);
         String id = null;
+        String base = (preferredId != null ? preferredId : "img" + (binaries.size() + 1));
         try {
-            // После множества ошибок подряд картинки больше не пробуем — книга важнее
-            if (imageFailures < 15 || !binaries.isEmpty()) {
+            // Картинки кэшируются в папке книги: при дозагрузке глав старые не качаются заново
+            String key = "i" + Integer.toHexString(url.hashCode()) + "_" + url.length();
+            File jpg = new File(cacheDir, key + ".jpg");
+            File png = new File(cacheDir, key + ".png");
+            if (jpg.exists() || png.exists()) {
+                boolean isPng = png.exists();
+                id = base + (isPng ? ".png" : ".jpg");
+                binaries.add(new String[]{id, isPng ? "image/png" : "image/jpeg", (isPng ? png : jpg).getAbsolutePath()});
+            } else if (imageFailures < 15 || !binaries.isEmpty()) {
+                // После множества ошибок подряд картинки больше не пробуем — книга важнее
                 Downloader.Resp r = images.load(url);
                 if (r != null && r.bytes != null && r.bytes.length > 0) {
-                    id = (preferredId != null ? preferredId : "img" + (binaries.size() + 1))
-                            + (r.contentType.endsWith("png") ? ".png" : ".jpg");
-                    File f = new File(tmpDir, "fb2img_" + binaries.size() + ".bin");
-                    try (OutputStream os = new FileOutputStream(f)) {
+                    boolean isPng = r.contentType.endsWith("png");
+                    id = base + (isPng ? ".png" : ".jpg");
+                    File f = isPng ? png : jpg;
+                    File tmp = new File(cacheDir, key + ".tmp");
+                    try (OutputStream os = new FileOutputStream(tmp)) {
                         os.write(r.bytes);
                     }
+                    if (!tmp.renameTo(f)) throw new IOException("Не удалось сохранить картинку");
                     binaries.add(new String[]{id, r.contentType, f.getAbsolutePath()});
                     if (progress != null) progress.onImage(binaries.size());
                 } else {
