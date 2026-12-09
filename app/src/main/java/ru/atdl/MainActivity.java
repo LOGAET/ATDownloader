@@ -198,18 +198,15 @@ public class MainActivity extends Activity implements DownloadService.Observer {
         int n = all.size();
         libraryCount = n;
         long size = 0;
-        Set<Long> series = new HashSet<>();
-        for (BookStore b : all) {
-            size += b.size();
-            if (b.seriesId() > 0) series.add(b.seriesId());
-        }
+        for (BookStore b : all) size += b.size();
+        int series = LibraryActivity.seriesCardCount(all); // так же, как карточки в «Моих книгах»
         StringBuilder sub = new StringBuilder();
         if (n == 0) {
             sub.append("Пока пусто");
         } else {
             sub.append(n).append(' ').append(plural(n, "книга", "книги", "книг"));
-            if (!series.isEmpty()) sub.append(" · ").append(series.size()).append(' ')
-                    .append(plural(series.size(), "цикл", "цикла", "циклов"));
+            if (series > 0) sub.append(" · ").append(series).append(' ')
+                    .append(plural(series, "цикл", "цикла", "циклов"));
             if (size > 0) sub.append(" · ").append(LibraryActivity.formatSize(size));
         }
         librarySubtitle.setText(sub);

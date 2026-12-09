@@ -174,10 +174,10 @@ public class LibraryActivity extends Activity {
             List<Object> top = new ArrayList<>();
             for (BookStore b : all) {
                 Group g = b.seriesId() > 0 ? groups.get(b.seriesId()) : null;
-                if (g == null || g.books.size() < 2) top.add(b); // одна книга из цикла — обычная карточка
+                if (g == null || g.books.size() < MIN_BOOKS_FOR_SERIES_CARD) top.add(b); // одна книга из цикла — обычная карточка
             }
             for (Group g : groups.values()) {
-                if (g.books.size() < 2) continue;
+                if (g.books.size() < MIN_BOOKS_FOR_SERIES_CARD) continue;
                 Collections.sort(g.books, (a, b) -> Integer.compare(numOf(a), numOf(b)));
                 top.add(g);
             }
@@ -186,6 +186,20 @@ public class LibraryActivity extends Activity {
         }
         adapter.notifyDataSetChanged();
         refreshHeader();
+    }
+
+    /** Цикл показывается отдельной карточкой, только если из него скачано столько книг. */
+    static final int MIN_BOOKS_FOR_SERIES_CARD = 2;
+
+    /** Сколько циклов-карточек будет в «Моих книгах» — одно правило для всех экранов. */
+    static int seriesCardCount(List<BookStore> all) {
+        Map<Long, Integer> perSeries = new HashMap<>();
+        for (BookStore b : all) {
+            if (b.seriesId() > 0) perSeries.merge(b.seriesId(), 1, Integer::sum);
+        }
+        int n = 0;
+        for (int c : perSeries.values()) if (c >= MIN_BOOKS_FOR_SERIES_CARD) n++;
+        return n;
     }
 
     private static int numOf(Object o) {
@@ -257,8 +271,7 @@ public class LibraryActivity extends Activity {
                     ? "Бледные карточки — книги, которых ещё нет на телефоне. Нажмите, чтобы скачать."
                     : "Все книги цикла скачаны. Нажмите на книгу, чтобы обновить или открыть.");
         } else {
-            int series = 0;
-            for (Object o : items) if (o instanceof Group) series++;
+            int series = seriesCardCount(downloaded());
             String s = n + " " + MainActivity.plural(n, "книга", "книги", "книг");
             if (series > 0) s += " · " + series + " " + MainActivity.plural(series, "цикл", "цикла", "циклов");
             summary.setText(s);
