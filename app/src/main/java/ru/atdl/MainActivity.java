@@ -333,6 +333,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
             try {
                 Downloader.Book b = dl.info(workId);
                 runOnUiThread(() -> {
+                    if (isGone()) return;
                     if (b.seriesId > 0) {
                         fetchSeries(b.seriesId);
                     } else {
@@ -343,7 +344,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
                     }
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> showFetchError(e.getMessage()));
+                runOnUiThread(() -> showFetchError(Downloader.describe(e)));
             }
         }).start();
     }
@@ -356,13 +357,14 @@ public class MainActivity extends Activity implements DownloadService.Observer {
                 Downloader.Series s = dl.series(seriesId, (d, t, msg) -> runOnUiThread(() -> progressCaption.setText(msg)));
                 runOnUiThread(() -> {
                     fetching = false;
+                    if (isGone()) return; // экран закрыт или пересоздан — диалог показать уже нельзя
                     progressCard.setVisibility(View.GONE);
                     refreshControls();
                     DownloadService.setObserver(this); // вернуть карточку прошлой загрузки, если была
                     askSeries(s);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> showFetchError(e.getMessage()));
+                runOnUiThread(() -> showFetchError(Downloader.describe(e)));
             }
         }).start();
     }
@@ -384,6 +386,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
 
     private void showFetchError(String msg) {
         fetching = false;
+        if (isGone()) return;
         progress.setIndeterminate(false);
         progress.setProgress(0);
         progressIcon.setImageResource(R.drawable.ic_error);
@@ -391,6 +394,10 @@ public class MainActivity extends Activity implements DownloadService.Observer {
         progressTitle.setText("Не удалось получить цикл");
         progressCaption.setText(msg);
         refreshControls();
+    }
+
+    private boolean isGone() {
+        return isFinishing() || isDestroyed();
     }
 
     /** Диалог: скачать все книги цикла, только новые или начиная с номера. */
@@ -542,6 +549,13 @@ public class MainActivity extends Activity implements DownloadService.Observer {
             progressIcon.setImageTintList(color(R.color.text_secondary));
             progressTitle.setText("Загрузка отменена");
             progressPercent.setVisibility(View.GONE);
+        } else if (s.result == DownloadService.RESULT_OFFLINE) {
+            progressIcon.setImageResource(R.drawable.ic_cloud_off);
+            progressIcon.setImageTintList(color(R.color.error));
+            progressTitle.setText("Нет интернета");
+            progressPercent.setVisibility(View.GONE);
+            progressCaption.setText((s.books > 1 ? "Готово книг: " + s.bookIndex + " из " + s.books + ". " : "")
+                    + "Скачанное сохранено — запустите ещё раз, когда появится связь, и загрузка продолжится.");
         } else if (s.result == DownloadService.RESULT_FAILED) {
             progressIcon.setImageResource(R.drawable.ic_error);
             progressIcon.setImageTintList(color(R.color.error));

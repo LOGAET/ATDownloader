@@ -252,7 +252,7 @@ public class LibraryActivity extends Activity {
             downloadMissing.setEnabled(!running);
             updateAll.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
             if (online == null && onlineError == null) hint.setText("Проверяю цикл на сайте…");
-            else if (onlineError != null) hint.setText("Не удалось открыть цикл на сайте (" + onlineError + ") — показаны только скачанные книги.");
+            else if (onlineError != null) hint.setText(onlineError + " Показаны только скачанные книги цикла.");
             else hint.setText(missing > 0
                     ? "Бледные карточки — книги, которых ещё нет на телефоне. Нажмите, чтобы скачать."
                     : "Все книги цикла скачаны. Нажмите на книгу, чтобы обновить или открыть.");
@@ -285,7 +285,7 @@ public class LibraryActivity extends Activity {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (destroyed) return;
-                    onlineError = e.getMessage();
+                    onlineError = Downloader.describe(e);
                     refreshHeader();
                 });
             }

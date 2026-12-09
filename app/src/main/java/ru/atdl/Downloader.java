@@ -90,6 +90,25 @@ final class Downloader {
         final List<SeriesEntry> audiobooks = new ArrayList<>(); // аудиокниги — их не качаем
     }
 
+    /** Ошибка связи (нет интернета, таймаут, обрыв), а не ответ сайта. */
+    static boolean isNetworkError(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.UnknownHostException || t instanceof java.net.SocketException
+                    || t instanceof java.io.InterruptedIOException || t instanceof javax.net.ssl.SSLException
+                    || t instanceof java.io.EOFException) return true;
+            if (t.getCause() == t) break;
+        }
+        return false;
+    }
+
+    /** Понятный текст ошибки для экрана. */
+    static String describe(Throwable e) {
+        if (isNetworkError(e)) return "Нет связи с author.today. Проверьте интернет.";
+        if (e instanceof OutOfMemoryError) return "Не хватило памяти.";
+        String m = e.getMessage();
+        return m == null || m.isEmpty() ? e.getClass().getSimpleName() : m;
+    }
+
     /** Номер цикла из ссылки author.today/work/series/123 (иначе -1). */
     static long parseSeriesId(String input) {
         if (input == null) return -1;
@@ -170,6 +189,9 @@ final class Downloader {
                     book.newChapters++;
                 }
             } catch (Exception e) {
+                // Пропала связь — останавливаемся, а не собираем книгу с дырами.
+                // Скачанные главы уже сохранены: следующий запуск продолжит с этого места.
+                if (isNetworkError(e)) throw e;
                 ch.error = e.getMessage();
                 ch.html = null;
             }

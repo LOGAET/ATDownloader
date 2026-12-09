@@ -51,7 +51,10 @@ public class DownloadService extends Service {
     private static final String MIME = "application/x-fictionbook+xml";
     private static final int LOG_LIMIT = 400;
 
-    static final int RESULT_NONE = 0, RESULT_OK = 1, RESULT_FAILED = 2, RESULT_CANCELLED = 3;
+    static final int RESULT_NONE = 0, RESULT_OK = 1, RESULT_FAILED = 2, RESULT_CANCELLED = 3, RESULT_OFFLINE = 4;
+
+    /** Паузы перед повторами, если пропала связь (смена Wi-Fi на мобильную сеть и т. п.). */
+    private static final int[] RETRY_DELAYS_SEC = {10, 20, 40};
 
     /** Состояние загрузки. Меняется и читается только в главном потоке. */
     static final class State {
@@ -104,6 +107,8 @@ public class DownloadService extends Service {
 
     private volatile Downloader current;
     private volatile boolean cancelAll;
+    private volatile boolean offline;        // задание остановлено: нет связи
+    private volatile boolean everConnected;  // сайт хоть раз ответил в этом задании
     private PowerManager.WakeLock wakeLock;
     private long lastNotify;
 
@@ -175,6 +180,8 @@ public class DownloadService extends Service {
         final String cookie = Prefs.cookie(this);
         final String ua = Prefs.userAgent(this);
         cancelAll = false;
+        offline = false;
+        everConnected = false;
         new Thread(() -> {
             int updated = 0, failed = 0;
             try {
@@ -189,24 +196,62 @@ public class DownloadService extends Service {
                     Downloader dl = new Downloader(cookie, ua);
                     current = dl;
                     if (cancelAll) break;
-                    try {
-                        if (downloadOne(dl, ids[i], full, withImages)) updated++;
-                    } catch (Throwable e) {
-                        if (cancelAll) break;
-                        failed++;
-                        String msg = e instanceof OutOfMemoryError
-                                ? "не хватило памяти. Попробуйте снять галочку «Обложка и иллюстрации»."
-                                : e.getMessage();
-                        ui("Ошибка: " + msg);
+                    for (int attempt = 0; ; attempt++) {
+                        try {
+                            if (downloadOne(dl, ids[i], full, withImages)) updated++;
+                            everConnected = true;
+                            break;
+                        } catch (Throwable e) {
+                            if (cancelAll) break;
+                            if (Downloader.isNetworkError(e)) {
+                                // Без связи с самого начала — не ждём зря. Иначе связь, скорее всего,
+                                // пропала ненадолго: ждём и пробуем ту же книгу ещё раз (главы уже сохранены).
+                                if (everConnected && attempt < RETRY_DELAYS_SEC.length) {
+                                    int sec = RETRY_DELAYS_SEC[attempt];
+                                    ui("Нет связи с author.today. Повтор через " + sec + " с…");
+                                    if (!sleepUnlessCancelled(sec)) break;
+                                    dl = new Downloader(cookie, ua);
+                                    current = dl;
+                                    continue;
+                                }
+                                offline = true;
+                                ui("Нет связи с author.today — загрузка остановлена. Уже скачанные главы сохранены: "
+                                        + "запустите загрузку ещё раз, когда появится интернет, и она продолжится с того же места.");
+                                break;
+                            }
+                            everConnected = true; // сайт ответил, просто с ошибкой
+                            failed++;
+                            String msg = e instanceof OutOfMemoryError
+                                    ? "не хватило памяти. Попробуйте снять галочку «Обложка и иллюстрации»."
+                                    : Downloader.describe(e);
+                            ui("Ошибка: " + msg);
+                            break;
+                        }
                     }
+                    if (offline) break;
                 }
-                if (ids.length > 1) ui("\nОбновлено книг: " + updated + " из " + ids.length
+                if (ids.length > 1 && !offline) ui("\nОбновлено книг: " + updated + " из " + ids.length
                         + (failed > 0 ? ", с ошибкой: " + failed : ""));
+            } catch (Throwable t) {
+                ui("Ошибка: " + Downloader.describe(t)); // на всякий случай: служба не должна падать
             } finally {
                 final int up = updated, fl = failed;
                 post(() -> finish(up, fl));
             }
         }, "download").start();
+    }
+
+    /** @return false, если загрузку отменили во время ожидания. */
+    private boolean sleepUnlessCancelled(int sec) {
+        for (int i = 0; i < sec * 4; i++) {
+            if (cancelAll) return false;
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                return false;
+            }
+        }
+        return !cancelAll;
     }
 
     private void finish(int updated, int failed) {
@@ -216,6 +261,8 @@ public class DownloadService extends Service {
         s.failed = failed;
         if (cancelAll) {
             s.result = RESULT_CANCELLED;
+        } else if (offline) {
+            s.result = RESULT_OFFLINE;
         } else if (failed >= s.books) {
             s.result = RESULT_FAILED;
         } else {
@@ -232,6 +279,10 @@ public class DownloadService extends Service {
         if (s.result == RESULT_CANCELLED) {
             title = "Загрузка отменена";
             text = s.books > 1 ? "Готово книг: " + s.bookIndex + " из " + s.books : s.caption;
+        } else if (s.result == RESULT_OFFLINE) {
+            title = "Нет интернета — загрузка остановлена";
+            text = (s.books > 1 ? "Готово книг: " + s.bookIndex + " из " + s.books + ". " : "")
+                    + "Запустите ещё раз, когда появится связь — продолжится с того же места.";
         } else if (s.result == RESULT_FAILED) {
             title = "Не удалось скачать";
             text = s.caption;
@@ -260,6 +311,7 @@ public class DownloadService extends Service {
     // ================= прогресс и уведомления =================
 
     private void onChapterProgress(int done, int total, String msg) {
+        if (done > 0) everConnected = true; // предыдущая глава получила ответ сайта
         post(() -> {
             if (total > 0) {
                 int pct = done * 100 / total;
@@ -385,10 +437,16 @@ public class DownloadService extends Service {
 
         ui(withImages ? "Собираю FB2 и картинки…" : "Собираю FB2…");
         final int[] errCount = {0};
+        final boolean[] netLost = {false};
         Fb2Writer w = new Fb2Writer(url -> {
+            if (netLost[0]) return null; // связи нет — не ждём таймаут на каждой картинке
             try {
                 return dl.image(url);
             } catch (Throwable e) { // включая OutOfMemoryError — не роняем приложение
+                if (Downloader.isNetworkError(e)) {
+                    netLost[0] = true;
+                    return null;
+                }
                 errCount[0]++;
                 String msg = e instanceof OutOfMemoryError ? "не хватило памяти" : e.getMessage();
                 if (errCount[0] <= 3) ui("Картинка пропущена (" + msg + "): " + shortUrl(url));
@@ -406,6 +464,13 @@ public class DownloadService extends Service {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             throw t;
+        }
+        if (netLost[0]) {
+            // Пропала связь посреди картинок — не сохраняем книгу без них. Скачанные картинки
+            // лежат в кэше книги, при повторе докачаются только остальные.
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            throw new java.net.SocketException("нет связи при загрузке картинок");
         }
 
         String name = firstTime ? fileName(book) + ".fb2" : store.fileName();
