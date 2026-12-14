@@ -181,16 +181,14 @@ public class MainActivity extends Activity implements DownloadService.Observer {
         String c = Prefs.cookie(this);
         if (c.isEmpty()) {
             authTitle.setText("Гость");
-            authStatus.setText("Доступны только бесплатные главы");
+            authStatus.setText("Только бесплатные главы");
             authBtn.setText("Войти");
-            authBtn.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_login, 0, 0, 0);
-            tintIcon(authIcon, R.color.surface_variant, R.color.text_secondary);
+            authIcon.setImageTintList(color(R.color.text_secondary));
         } else {
             authTitle.setText(LoginActivity.looksLoggedIn(c) ? "Вы вошли" : "Вход сохранён");
-            authStatus.setText("Скачаются и купленные главы");
+            authStatus.setText("Доступны и купленные главы");
             authBtn.setText("Выйти");
-            authBtn.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_logout, 0, 0, 0);
-            tintIcon(authIcon, R.color.accent_container, R.color.on_accent_container);
+            authIcon.setImageTintList(color(R.color.accent));
         }
     }
 
@@ -211,6 +209,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
             if (size > 0) sub.append(" · ").append(LibraryActivity.formatSize(size));
         }
         librarySubtitle.setText(sub);
+        updateAllBtn.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
         updateAllBtn.setEnabled(n > 0 && !DownloadService.isRunning() && !fetching);
     }
 
@@ -376,7 +375,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
         fetching = true;
         progressCard.setVisibility(View.VISIBLE);
         progressIcon.setImageResource(R.drawable.ic_series);
-        progressIcon.setImageTintList(color(R.color.brand_amber));
+        progressIcon.setImageTintList(color(R.color.accent));
         progressTitle.setText("Цикл");
         progressPercent.setVisibility(View.GONE);
         progressJob.setVisibility(View.GONE);
@@ -423,7 +422,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
         } else if (!s.audiobooks.isEmpty()) {
             sum.append("\nАудиокниги (").append(s.audiobooks.size()).append(") пропускаю — их нельзя скачать в FB2.");
         }
-        if (total > 0) sum.append("\nКаждая книга сохранится отдельным FB2. Загрузка идёт в фоне — можно свернуть приложение.");
+        if (total > 0) sum.append("\nКаждая книга сохранится в отдельный файл FB2. Приложение можно свернуть.");
         ((TextView) v.findViewById(R.id.seriesSummary)).setText(sum);
 
         AlertDialog dlg = new AlertDialog.Builder(this).setView(v).create();
@@ -433,7 +432,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
         Button from = v.findViewById(R.id.seriesFrom);
         all.setText(already > 0 ? "Скачать и обновить все (" + total + ")" : "Скачать все (" + total + ")");
         all.setEnabled(total > 0);
-        onlyNew.setText(fresh.isEmpty() ? "Новых книг нет — все уже скачаны" : "Только новые (" + fresh.size() + ")");
+        onlyNew.setText(fresh.isEmpty() ? "Все книги скачаны" : "Только новые (" + fresh.size() + ")");
         onlyNew.setEnabled(!fresh.isEmpty());
         onlyNew.setVisibility(already > 0 ? View.VISIBLE : View.GONE);
         from.setEnabled(total > 1);
@@ -543,7 +542,7 @@ public class MainActivity extends Activity implements DownloadService.Observer {
 
         if (s.running) {
             progressIcon.setImageResource(R.drawable.ic_download);
-            progressIcon.setImageTintList(color(R.color.brand_amber));
+            progressIcon.setImageTintList(color(R.color.accent));
             progressTitle.setText(s.books > 1 ? "Книга " + (s.bookIndex + 1) + " из " + s.books : "Загрузка…");
             progressPercent.setVisibility(View.VISIBLE);
             progressPercent.setText(s.percent + "%");
@@ -624,11 +623,6 @@ public class MainActivity extends Activity implements DownloadService.Observer {
     }
 
     // ================= мелочи =================
-
-    private void tintIcon(ImageView v, int bg, int fg) {
-        v.setBackgroundTintList(color(bg));
-        v.setImageTintList(color(fg));
-    }
 
     private ColorStateList color(int res) {
         return getResources().getColorStateList(res, getTheme());

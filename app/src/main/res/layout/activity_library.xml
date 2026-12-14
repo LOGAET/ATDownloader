@@ -4,7 +4,6 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/bg">
-
     <Toolbar
         android:id="@+id/toolbar"
         style="@style/Widget.Atdl.Toolbar"
@@ -16,7 +15,6 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-
         <ListView
             android:id="@+id/list"
             android:layout_width="match_parent"
@@ -32,56 +30,47 @@
             android:scrollbarStyle="outsideOverlay" />
 
         <!-- Пустое состояние -->
-        <LinearLayout
-            android:id="@+id/empty"
+
+        <ScrollView
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingStart="40dp"
-            android:paddingEnd="40dp"
-            android:paddingBottom="48dp"
+            android:id="@+id/empty"
+            android:fillViewport="true"
             android:visibility="gone">
-
-            <FrameLayout
-                android:layout_width="112dp"
-                android:layout_height="112dp"
-                android:background="@drawable/bg_circle"
-                android:backgroundTint="@color/accent_container">
-
-                <ImageView
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_books"
-                    android:tint="@color/on_accent_container"
-                    android:importantForAccessibility="no" />
-            </FrameLayout>
-
-            <TextView
-                style="@style/Text.Atdl.Headline"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="Здесь пока пусто" />
-
-            <TextView
-                style="@style/Text.Atdl.Secondary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:textSize="14sp"
-                android:text="Скачайте первую книгу — она появится здесь, и новые главы можно будет докачивать одной кнопкой." />
+                android:orientation="vertical"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
+                android:paddingBottom="24dp"
+                android:paddingTop="24dp">
+                <TextView
+                    style="@style/Text.Atdl.Section"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Книг пока нет"
+                    android:gravity="center" />
 
-            <Button
-                android:id="@+id/emptyAction"
-                style="@style/Widget.Atdl.Button.Filled"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:drawableStart="@drawable/ic_download"
-                android:text="Скачать книгу" />
-        </LinearLayout>
+                <TextView
+                    style="@style/Text.Atdl.Secondary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:textSize="14sp"
+                    android:text="Скачайте книгу с Author.Today. Здесь можно будет открыть её и загрузить новые главы." />
+
+                <Button
+                    android:id="@+id/emptyAction"
+                    style="@style/Widget.Atdl.Button.Filled"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:drawableStart="@drawable/ic_download"
+                    android:text="Скачать книгу" />
+            </LinearLayout>
+        </ScrollView>
     </FrameLayout>
 </LinearLayout>

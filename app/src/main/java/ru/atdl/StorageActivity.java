@@ -123,10 +123,8 @@ public class StorageActivity extends Activity {
         sw.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(12), dp(12));
         slp.topMargin = dp(4);
-        slp.rightMargin = dp(10);
+        slp.setMarginEnd(dp(8));
         row.addView(sw, slp);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
         TextView n = new TextView(this);
         n.setTextAppearance(R.style.Text_Atdl_Body);
         n.setTextSize(14);
@@ -135,11 +133,13 @@ public class StorageActivity extends Activity {
         v.setTextAppearance(R.style.Text_Atdl_Secondary);
         int pct = total > 0 ? Math.round(value * 100f / total) : 0;
         v.setText(size(value) + " · " + (value > 0 && pct == 0 ? "<1" : String.valueOf(pct)) + "%");
-        col.addView(n);
-        col.addView(v);
-        row.addView(col);
+        v.setFontFeatureSettings("tnum");
+        v.setGravity(android.view.Gravity.END);
+        n.setPaddingRelative(0, 0, dp(8), 0);
+        row.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (gapTop) lp.topMargin = dp(10);
+        if (gapTop) lp.topMargin = dp(12);
         row.setLayoutParams(lp);
         return row;
     }

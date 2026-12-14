@@ -4,7 +4,6 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/bg">
-
     <Toolbar
         android:id="@+id/toolbar"
         style="@style/Widget.Atdl.Toolbar"
@@ -16,7 +15,6 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-
         <ProgressBar
             android:id="@+id/loading"
             android:layout_width="48dp"
@@ -34,14 +32,13 @@
             android:padding="40dp"
             android:textSize="15sp"
             android:visibility="gone"
-            android:text="Пока ничего не скачано — считать нечего." />
+            android:text="Скачайте книгу, чтобы увидеть, сколько места она занимает." />
 
         <ScrollView
             android:id="@+id/scroll"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone">
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -50,102 +47,99 @@
                 android:paddingEnd="@dimen/gutter"
                 android:paddingTop="@dimen/gutter"
                 android:paddingBottom="24dp">
-
                 <!-- ===== Диаграмма ===== -->
+
                 <LinearLayout
                     style="@style/Widget.Atdl.Card"
                     android:orientation="vertical">
-
                     <TextView
-                        style="@style/Text.Atdl.Title"
+                        style="@style/Text.Atdl.Section"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Место в приложении" />
+                        android:text="На устройстве" />
 
                     <TextView
                         style="@style/Text.Atdl.Secondary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Сохранённые главы и картинки, без файлов FB2 в Загрузках" />
+                        android:layout_marginTop="8dp"
+                        android:text="Главы и иллюстрации в приложении. Файлы FB2 в «Загрузках» не учитываются." />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
                         <ru.atdl.DonutView
                             android:id="@+id/donut"
-                            android:layout_width="140dp"
-                            android:layout_height="140dp" />
+                            android:layout_width="168dp"
+                            android:layout_height="168dp" />
 
                         <LinearLayout
                             android:id="@+id/legend"
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="20dp"
-                            android:orientation="vertical" />
+                            android:orientation="vertical"
+                            android:layout_marginTop="16dp" />
                     </LinearLayout>
                 </LinearLayout>
 
                 <!-- ===== Топ книг ===== -->
+
                 <LinearLayout
-                    style="@style/Widget.Atdl.Card"
                     android:orientation="vertical"
                     android:paddingStart="0dp"
                     android:paddingEnd="0dp"
-                    android:paddingBottom="8dp">
-
+                    android:paddingBottom="8dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="12dp">
                     <TextView
-                        style="@style/Text.Atdl.Title"
+                        style="@style/Text.Atdl.Book"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/card_pad"
-                        android:text="Самые тяжёлые книги" />
+                        android:text="Книги по размеру" />
 
                     <LinearLayout
                         android:id="@+id/topBooks"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical" />
                 </LinearLayout>
 
                 <!-- ===== Топ циклов ===== -->
+
                 <LinearLayout
-                    style="@style/Widget.Atdl.Card"
                     android:orientation="vertical"
                     android:paddingStart="0dp"
                     android:paddingEnd="0dp"
-                    android:paddingBottom="8dp">
-
+                    android:paddingBottom="8dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="12dp">
                     <TextView
-                        style="@style/Text.Atdl.Title"
+                        style="@style/Text.Atdl.Book"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/card_pad"
-                        android:text="Самые тяжёлые циклы" />
+                        android:text="Циклы по размеру" />
 
                     <TextView
                         android:id="@+id/noSeries"
                         style="@style/Text.Atdl.Secondary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/card_pad"
-                        android:layout_marginEnd="@dimen/card_pad"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:layout_marginBottom="8dp"
                         android:visibility="gone"
-                        android:text="Пока нет циклов, из которых скачано две книги или больше." />
+                        android:text="Здесь появятся циклы, в которых скачано хотя бы две книги." />
 
                     <LinearLayout
                         android:id="@+id/topSeries"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical" />
                 </LinearLayout>
             </LinearLayout>

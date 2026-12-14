@@ -59,6 +59,12 @@ public class DonutView extends View {
         return v * getResources().getDisplayMetrics().scaledDensity;
     }
 
+    private static void fitText(Paint paint, String label, float size, float width) {
+        paint.setTextSize(size);
+        float measured = paint.measureText(label);
+        if (measured > width && measured > 0) paint.setTextSize(size * width / measured);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         float stroke = dp(18);
@@ -90,8 +96,10 @@ public class DonutView extends View {
                 start += sweep;
             }
         }
-        big.setTextSize(sp(18));
-        small.setTextSize(sp(12));
+        // Даже при крупном системном шрифте обе строки должны помещаться внутри кольца.
+        float inner = Math.max(0f, size - 2 * stroke);
+        fitText(big, centerTop, Math.min(sp(20), inner * 0.21f), inner * 0.86f);
+        fitText(small, centerBottom, Math.min(sp(12), inner * 0.14f), inner * 0.86f);
         float h = big.getTextSize() + dp(4) + small.getTextSize();
         float top = cy - h / 2f;
         canvas.drawText(centerTop, cx, top + big.getTextSize() - dp(2), big);

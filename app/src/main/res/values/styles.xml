@@ -11,10 +11,17 @@
         <item name="android:textColor">@color/on_bar_muted</item>
     </style>
     <style name="Text.Atdl.Headline" parent="">
-        <item name="android:textSize">20sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:fontFamily">serif</item>
         <item name="android:textColor">@color/text_primary</item>
-        <item name="android:letterSpacing">-0.01</item>
+    </style>
+    <style name="Text.Atdl.Section" parent="Text.Atdl.Headline">
+        <item name="android:drawableStart">@drawable/ic_bookmark</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+    <style name="Text.Atdl.Book" parent="Text.Atdl.Headline">
+        <item name="android:textSize">19sp</item>
     </style>
     <style name="Text.Atdl.Title" parent="">
         <item name="android:textSize">16sp</item>
@@ -34,16 +41,18 @@
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/text_tertiary</item>
     </style>
-    <style name="Text.Atdl.Overline" parent="">
-        <item name="android:textSize">12sp</item>
+    <style name="Text.Atdl.Meta" parent="Text.Atdl.Secondary">
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">@color/text_secondary</item>
-        <item name="android:letterSpacing">0.06</item>
-        <item name="android:textAllCaps">true</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
-    <style name="Text.Atdl.Pill" parent="">
-        <item name="android:textSize">12sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+    <style name="Text.Atdl.NewChapters" parent="Text.Atdl.Meta">
+        <item name="android:textColor">@color/on_amber_container</item>
+        <item name="android:background">@drawable/bg_chapters</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:layout_marginTop">8dp</item>
     </style>
 
     <!-- ===== Карточки ===== -->
@@ -71,7 +80,7 @@
         <item name="android:stateListAnimator">@null</item>
         <item name="android:elevation">0dp</item>
         <item name="android:drawablePadding">8dp</item>
-        <item name="android:singleLine">true</item>
+        <item name="android:maxLines">2</item>
         <item name="android:ellipsize">end</item>
     </style>
     <!-- Главное действие: янтарная кнопка -->
@@ -91,26 +100,26 @@
         <item name="android:background">@drawable/btn_text</item>
         <item name="android:textColor">@color/btn_tonal_text</item>
         <item name="android:drawableTint">@color/btn_tonal_text</item>
-        <item name="android:paddingStart">14dp</item>
-        <item name="android:paddingEnd">14dp</item>
-        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:minHeight">@dimen/button_height</item>
     </style>
     <style name="Widget.Atdl.Button.Small">
         <item name="android:background">@drawable/btn_tonal</item>
         <item name="android:textColor">@color/btn_tonal_text</item>
         <item name="android:drawableTint">@color/btn_tonal_text</item>
-        <item name="android:minHeight">40dp</item>
+        <item name="android:minHeight">@dimen/button_height</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingStart">12dp</item>
         <item name="android:paddingEnd">16dp</item>
-        <item name="android:drawablePadding">6dp</item>
+        <item name="android:drawablePadding">8dp</item>
     </style>
 
     <style name="Widget.Atdl.CheckBox" parent="@android:style/Widget.Material.CompoundButton.CheckBox">
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/text_primary</item>
-        <item name="android:paddingStart">10dp</item>
-        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:minHeight">@dimen/button_height</item>
         <item name="android:buttonTint">@color/checkbox_tint</item>
     </style>
 

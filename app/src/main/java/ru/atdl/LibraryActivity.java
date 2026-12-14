@@ -295,7 +295,7 @@ public class LibraryActivity extends Activity {
             if (online == null && onlineError == null) hint.setText("Проверяю цикл на сайте…");
             else if (onlineError != null) hint.setText(onlineError + " Показаны только скачанные книги цикла.");
             else hint.setText(missing > 0
-                    ? "Бледные карточки — книги, которых ещё нет на телефоне. Нажмите, чтобы скачать."
+                    ? "Чтобы скачать книгу, нажмите на строку «Не скачана»."
                     : "Все книги цикла скачаны. Нажмите на книгу, чтобы обновить или открыть.");
             if (sortBySize) hint.setText("Сверху — книги, которые занимают больше всего места в приложении. " + hint.getText());
         } else {
@@ -401,7 +401,7 @@ public class LibraryActivity extends Activity {
     // ---------- строка книги ----------
 
     private class Row {
-        final View root, card;
+        final View root;
         final ImageView cover;
         final ImageButton more;
         final TextView title, author, seriesLine, num, status, newBadge, info, date;
@@ -410,7 +410,6 @@ public class LibraryActivity extends Activity {
         Row(ViewGroup parent) {
             root = getLayoutInflater().inflate(R.layout.item_book, parent, false);
             root.setTag(this);
-            card = root.findViewById(R.id.card);
             cover = root.findViewById(R.id.cover);
             cover.setClipToOutline(true); // скруглённые углы обложки по форме фона
             more = root.findViewById(R.id.more);
@@ -430,14 +429,14 @@ public class LibraryActivity extends Activity {
 
     private void bindRow(Row r, BookStore b) {
         r.item = b;
-        r.card.setAlpha(1f);
+        r.cover.setAlpha(1f);
         r.title.setText(b.title());
         r.author.setText(b.author().isEmpty() ? "Автор неизвестен" : b.author());
         r.more.setImageResource(R.drawable.ic_more_vert);
         r.more.setImageTintList(color(R.color.text_tertiary));
         r.more.setContentDescription("Действия");
 
-        // Номер в цикле — на экране цикла плашкой, в общем списке строкой «Цикл …»
+        // Номер в цикле — на экране цикла рядом со статусом, в общем списке строкой «Цикл …»
         if (seriesId > 0) {
             r.seriesLine.setVisibility(View.GONE);
             r.num.setVisibility(b.seriesNum() > 0 ? View.VISIBLE : View.GONE);
@@ -458,17 +457,16 @@ public class LibraryActivity extends Activity {
         } else {
             r.status.setVisibility(View.VISIBLE);
             r.status.setText(st);
-            int fg, bg;
+            int fg;
             if ("Завершена".equals(st)) {
-                fg = R.color.status_done; bg = R.color.status_done_bg;
+                fg = R.color.status_done;
             } else if ("Заморожена".equals(st)) {
-                fg = R.color.status_frozen; bg = R.color.status_frozen_bg;
+                fg = R.color.status_frozen;
             } else {
-                fg = R.color.status_progress; bg = R.color.status_progress_bg;
+                fg = R.color.status_progress;
             }
             r.status.setTextColor(color(fg));
             r.status.setCompoundDrawableTintList(color(fg));
-            r.status.setBackgroundTintList(color(bg));
         }
 
         if (b.lastNew() > 0) {
@@ -491,10 +489,10 @@ public class LibraryActivity extends Activity {
         setCover(r.cover, thumb(b));
     }
 
-    /** Книга цикла, которой ещё нет на телефоне: бледная карточка с кнопкой загрузки. */
+    /** Книга цикла, которой ещё нет на телефоне: строка с кнопкой загрузки. */
     private void bindMissing(Row r, Downloader.SeriesEntry e) {
         r.item = e;
-        r.card.setAlpha(0.62f);
+        r.cover.setAlpha(0.62f);
         r.title.setText(e.title.isEmpty() ? "Книга " + e.workId : e.title);
         r.author.setText(e.author.isEmpty() ? "Автор неизвестен" : e.author);
         r.seriesLine.setVisibility(View.GONE);
@@ -504,7 +502,6 @@ public class LibraryActivity extends Activity {
         r.status.setText("Не скачана");
         r.status.setTextColor(color(R.color.text_secondary));
         r.status.setCompoundDrawableTintList(color(R.color.text_tertiary));
-        r.status.setBackgroundTintList(color(R.color.surface_variant));
         r.newBadge.setVisibility(View.GONE);
         r.info.setVisibility(View.GONE);
         r.date.setVisibility(View.GONE);

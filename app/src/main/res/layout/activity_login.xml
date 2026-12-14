@@ -4,7 +4,6 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/bg">
-
     <Toolbar
         android:id="@+id/toolbar"
         style="@style/Widget.Atdl.Toolbar"
@@ -13,6 +12,7 @@
         android:title="Вход на Author.Today" />
 
     <!-- Панель подсказки -->
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -23,36 +23,23 @@
         android:paddingEnd="12dp"
         android:paddingTop="12dp"
         android:paddingBottom="12dp">
-
-        <ImageView
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:padding="8dp"
-            android:background="@drawable/bg_circle"
-            android:backgroundTint="@color/accent_container"
-            android:src="@drawable/ic_info"
-            android:tint="@color/on_accent_container"
-            android:importantForAccessibility="no" />
-
         <TextView
             android:id="@+id/hint"
             style="@style/Text.Atdl.Secondary"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="12dp"
             android:layout_marginEnd="12dp"
             android:textColor="@color/text_primary"
-            android:text="Войдите любым способом — приложение само вернётся назад" />
+            android:text="После входа вы автоматически вернётесь в приложение." />
 
         <Button
             android:id="@+id/done"
-            style="@style/Widget.Atdl.Button.Filled"
+            style="@style/Widget.Atdl.Button.Tonal"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:minHeight="40dp"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="Готово" />
     </LinearLayout>
 
@@ -65,7 +52,6 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-
         <WebView
             android:id="@+id/web"
             android:layout_width="match_parent"
